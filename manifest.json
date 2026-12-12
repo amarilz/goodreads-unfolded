@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Goodreads Unfolded",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Find, compare, and switch book editions on Goodreads.",
   "minimum_chrome_version": "116",
   "permissions": [
