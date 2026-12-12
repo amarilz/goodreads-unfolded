@@ -34,6 +34,7 @@
         "https://www.goodreads.com/book/show/*"
       ],
       "js": [
+        "src/goodreads-catalog.js",
         "src/goodreads.js"
       ],
       "run_at": "document_idle"
