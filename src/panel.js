@@ -12,6 +12,10 @@ const awards = get("awards");
 const findAwardEditions = get("find-award-editions");
 const restoreAwards = get("restore-awards");
 const awardsSummary = get("awards-summary");
+const reviews = get("reviews");
+const prioritizeReviews = get("prioritize-reviews");
+const restoreReviews = get("restore-reviews");
+const reviewsSummary = get("reviews-summary");
 const dateFormatter = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" });
 
 let activeTab;
@@ -26,6 +30,9 @@ let awardsTimer;
 let awardsRevision = 0;
 let preferredLanguage = defaultLanguage;
 let awardsApplied = false;
+let reviewsActive = false;
+let reviewsUpdating = false;
+let reviewsRevision = 0;
 
 function status(message = "", kind = "info") {
   feedback.textContent = message;
@@ -182,6 +189,52 @@ async function updateAwards(type = "awards-status") {
   }
 }
 
+function showReviews(data) {
+  reviewsActive = data.active;
+  prioritizeReviews.textContent = `Show ${preferredLanguage} reviews first`;
+  prioritizeReviews.hidden = data.active;
+  restoreReviews.hidden = !data.active;
+  reviewsSummary.hidden = !data.active;
+  if (data.active) {
+    reviewsSummary.textContent = data.error || (data.loading
+      ? `Loading ${data.language} reviews from Goodreads…`
+      : data.matched
+        ? `${data.matched} of ${data.total ?? data.matched} ${data.language} reviews shown first`
+        : `Goodreads found no reviews in ${data.language}.`);
+  }
+}
+
+async function updateReviews(type = "reviews-status", scroll = false) {
+  const requestId = generation;
+  const revision = ++reviewsRevision;
+  reviewsUpdating = true;
+  prioritizeReviews.disabled = true;
+  restoreReviews.disabled = true;
+  if (type === "reviews-prioritize") {
+    reviewsSummary.hidden = false;
+    reviewsSummary.textContent = `Loading ${preferredLanguage} reviews from Goodreads…`;
+  }
+  try {
+    const data = await request(activeTab.id, { type, language: preferredLanguage, scroll });
+    if (requestId !== generation || revision !== reviewsRevision) return;
+    if (data.active && data.language !== preferredLanguage) {
+      await updateReviews("reviews-prioritize");
+      return;
+    }
+    showReviews(data);
+  } catch (error) {
+    if (requestId !== generation || revision !== reviewsRevision) return;
+    reviewsSummary.hidden = false;
+    reviewsSummary.textContent = error.message;
+  } finally {
+    if (requestId === generation && revision === reviewsRevision) {
+      reviewsUpdating = false;
+      prioritizeReviews.disabled = false;
+      restoreReviews.disabled = false;
+    }
+  }
+}
+
 async function load(force = false) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const samePage = tab?.id === activeTab?.id && tab?.url === activeTab?.url;
@@ -191,6 +244,8 @@ async function load(force = false) {
   clearTimeout(awardsTimer);
   awardsRevision++;
   awardsApplied = false;
+  reviewsRevision++;
+  reviewsUpdating = false;
   activeTab = tab;
   loaded = false;
   loading = false;
@@ -203,6 +258,8 @@ async function load(force = false) {
   const awardsPage = isAwardsPage(tab?.url);
   awards.hidden = !awardsPage;
   refresh.hidden = !isBookPage(tab?.url);
+  reviews.hidden = refresh.hidden;
+  showReviews({ active: false });
   refresh.disabled = false;
   get("language-preference").hidden = !awardsPage && refresh.hidden;
   if (awardsPage || !refresh.hidden) setLanguageOptions([], preferredLanguage, !awardsPage);
@@ -230,6 +287,7 @@ async function load(force = false) {
   }
 
   loading = true;
+  updateReviews();
   refresh.disabled = true;
   status("Loading editions from Goodreads…");
   try {
@@ -294,6 +352,13 @@ restoreAwards.addEventListener("click", () => {
   updateAwards("awards-restore");
 });
 
+prioritizeReviews.addEventListener("click", () => updateReviews("reviews-prioritize", true));
+restoreReviews.addEventListener("click", () => updateReviews("reviews-restore"));
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (message?.type !== "reviews-updated" || reviews.hidden || reviewsUpdating || sender.tab?.id !== activeTab?.id) return;
+  if (!message.data.active || message.data.language === preferredLanguage) showReviews(message.data);
+});
+
 language.addEventListener("change", async () => {
   const selected = language.value;
   // “All languages” is a temporary book filter, not an awards preference.
@@ -306,9 +371,13 @@ language.addEventListener("change", async () => {
       restoreAwards.disabled = true;
       updateAwards("awards-restore");
     }
-  } else if (loaded) {
-    resetFormat();
-    render();
+  } else {
+    if (loaded) {
+      resetFormat();
+      render();
+    }
+    prioritizeReviews.textContent = `Show ${preferredLanguage} reviews first`;
+    if (reviewsActive && preferenceChanged) updateReviews("reviews-prioritize");
   }
 
   if (!preferenceChanged) return;

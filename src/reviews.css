@@ -1,0 +1,59 @@
+.ReviewsList article.unfolded-review-duplicate {
+  display: none !important;
+}
+
+.unfolded-review-section {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid #d5e0d6;
+  border-radius: 8px;
+  background: #f6f9f4;
+  color: #23332a;
+  overflow-wrap: anywhere;
+}
+
+.unfolded-review-section h3,
+.unfolded-review-card h4 {
+  margin: 0 0 4px;
+}
+
+.unfolded-review-card {
+  padding: 12px 0;
+  border-top: 1px solid #d5e0d6;
+}
+
+.unfolded-review-meta {
+  margin: 0 0 8px;
+  color: #4a6053;
+  font-size: .875em;
+}
+
+.unfolded-review-body {
+  margin: 5px 0;
+  white-space: pre-line;
+}
+
+.unfolded-review-card summary {
+  cursor: pointer;
+}
+
+.unfolded-review-toggle {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #24543b;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.unfolded-review-more {
+  margin-top: 8px;
+  padding: 6px 12px;
+  border: 1px solid #b2c4b5;
+  border-radius: 5px;
+  background: white;
+  color: #24543b;
+  cursor: pointer;
+}
