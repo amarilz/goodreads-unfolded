@@ -291,7 +291,7 @@ async function load(force = false) {
   refresh.disabled = true;
   status("Loading editions from Goodreads…");
   try {
-    const data = await request(tab.id, { type: "lookup" });
+    const data = await request(tab.id, { type: "lookup", force });
     if (requestId !== generation) return;
     showCatalog(data);
     status(data.editions.some(edition => edition.canSwitch || edition.current)
