@@ -80,6 +80,13 @@ function render() {
     : matchingLanguage.length ? "No editions in this format." : "No editions in this language.";
   const cards = matches.map(edition => {
     const card = get("edition-template").content.firstElementChild.cloneNode(true);
+    if (edition.coverUrl) {
+      const cover = card.querySelector("[data-cover]");
+      cover.addEventListener("load", () => { cover.classList.add("is-loaded"); }, { once: true });
+      cover.addEventListener("error", () => { cover.classList.remove("is-loaded"); }, { once: true });
+      cover.src = edition.coverUrl;
+    }
+
     const link = card.querySelector("[data-title]");
     link.textContent = edition.title;
     link.href = edition.url;
