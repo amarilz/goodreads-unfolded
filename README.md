@@ -12,13 +12,13 @@ Chrome loads the extension directly from this folder. Finding editions requires 
 
 ## Use
 
-The panel loads editions of the book in the active tab. It starts with Italian and selects Paperback when available. If there are no paperbacks, it shows all formats for the selected language. Editions appear newest first, with undated editions at the bottom.
+The panel loads editions of the book in the active tab. Choose an **Edition language** in the panel. English is the default, and Chrome remembers your preference on this device. The panel selects Paperback when available. If there are no paperbacks, it shows all formats for the selected language. Editions appear newest first, with undated editions at the bottom.
 
 Before changing an edition, the panel asks for confirmation. It then verifies on Goodreads that the selected edition is now in use.
 
 ## Choice Awards
 
-Open a Choice Awards category and use **Find Italian editions** to filter **All Nominees**. Matching books show the Italian cover and link in the original order. Goodreads shelf buttons remain visible and refer to the original nominated editions. Books without a listed Italian edition are hidden. Books that could not be checked stay visible. Use **Restore original list** to undo the changes or stop a search in progress. Completed checks are reused until you reload or leave the page. Unverified books are checked again the next time you run the filter.
+Open a Choice Awards category and choose an edition language, and use **Find editions** to filter **All Nominees**. Matching books show the preferred-language cover and link in the original order. Goodreads shelf buttons remain visible and refer to the original nominated editions. Books without an edition listed in the selected language are hidden. Books that could not be checked stay visible. Use **Restore original list** to undo the changes or stop a search in progress. Completed checks are reused until you reload or leave the page, including when you switch languages. Unverified books are checked again the next time you run the filter.
 
 ## Development
 

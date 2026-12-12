@@ -1,4 +1,4 @@
-import { allFormats, allLanguages, choices, defaultLanguage, initialFormat, languageEditions, visibleEditions } from "./editions.js";
+import { allFormats, allLanguages, choices, commonLanguages, defaultLanguage, initialFormat, languageEditions, visibleEditions } from "./editions.js";
 
 const get = id => document.getElementById(id);
 const refresh = get("refresh");
@@ -9,7 +9,7 @@ const catalog = get("catalog");
 const results = get("results");
 const confirmation = get("confirmation");
 const awards = get("awards");
-const findItalian = get("find-italian");
+const findAwardEditions = get("find-award-editions");
 const restoreAwards = get("restore-awards");
 const awardsSummary = get("awards-summary");
 const dateFormatter = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" });
@@ -24,6 +24,8 @@ let generation = 0;
 let pendingEdition;
 let awardsTimer;
 let awardsRevision = 0;
+let preferredLanguage = defaultLanguage;
+let awardsApplied = false;
 
 function status(message = "", kind = "info") {
   feedback.textContent = message;
@@ -51,8 +53,16 @@ async function request(tabId, message) {
 }
 
 function replaceOptions(select, values, emptyLabel, selected) {
-  select.replaceChildren(new Option(emptyLabel, ""), ...values.map(value => new Option(value, value)));
+  const options = values.map(value => new Option(value, value));
+  if (emptyLabel) options.unshift(new Option(emptyLabel, ""));
+  select.replaceChildren(...options);
   select.value = selected;
+}
+
+function setLanguageOptions(available, selected, includeAll) {
+  const values = choices([...commonLanguages, ...available, preferredLanguage, selected]
+    .map(value => ({ value })), "value");
+  replaceOptions(language, values, includeAll ? "All languages" : "", selected);
 }
 
 function resetFormat() {
@@ -113,14 +123,11 @@ function render() {
   results.replaceChildren(...cards);
 }
 
-function showCatalog(data, previousLanguage = defaultLanguage, previousFormat = null) {
+function showCatalog(data, previousLanguage = preferredLanguage, previousFormat = null) {
   ({ book, editions } = data);
   get("book-title").textContent = book.title;
   get("book-section").hidden = false;
-  const languages = new Set(choices(editions, "language"));
-  languages.add(defaultLanguage);
-  const availableLanguages = [...languages].sort((a, b) => a.localeCompare(b, "en"));
-  replaceOptions(language, availableLanguages, "All languages", languages.has(previousLanguage) || previousLanguage === allLanguages ? previousLanguage : defaultLanguage);
+  setLanguageOptions(choices(editions, "language"), previousLanguage, true);
   resetFormat();
   if (previousFormat !== null && [...format.options].some(option => option.value === previousFormat)) {
     format.value = previousFormat;
@@ -130,15 +137,18 @@ function showCatalog(data, previousLanguage = defaultLanguage, previousFormat = 
 }
 
 function showAwards(state) {
-  findItalian.hidden = state.applied;
-  findItalian.disabled = !state.total;
+  awardsApplied = state.applied;
+  if (!state.running) setLanguageOptions(state.languages || [], preferredLanguage, false);
+  findAwardEditions.textContent = `Find ${preferredLanguage} editions`;
+  findAwardEditions.hidden = state.applied;
+  findAwardEditions.disabled = !state.total;
   restoreAwards.hidden = !state.applied;
   restoreAwards.disabled = false;
   get("awards-shelf-note").hidden = !state.matched;
   if (state.running) {
     awardsSummary.textContent = `Checked ${state.checked} of ${state.total} nominees…`;
   } else if (state.applied) {
-    const found = state.matched === 1 ? "1 Italian edition" : `${state.matched} Italian editions`;
+    const found = `${state.matched} ${state.language} ${state.matched === 1 ? "edition" : "editions"}`;
     const hidden = state.hidden === 1 ? "1 book hidden" : `${state.hidden} books hidden`;
     awardsSummary.textContent = [found, hidden, state.unverified && `${state.unverified} could not be checked`]
       .filter(Boolean).join(" · ");
@@ -155,14 +165,19 @@ async function updateAwards(type = "awards-status") {
   const revision = ++awardsRevision;
   clearTimeout(awardsTimer);
   try {
-    const state = await request(activeTab.id, { type });
+    const message = type === "awards-start" ? { type, language: preferredLanguage } : { type };
+    const state = await request(activeTab.id, message);
     if (requestId !== generation || revision !== awardsRevision) return;
+    if (state.applied && state.language !== preferredLanguage) {
+      await updateAwards("awards-restore");
+      return;
+    }
     showAwards(state);
     if (state.running) awardsTimer = setTimeout(() => updateAwards(), 450);
   } catch (error) {
     if (requestId !== generation || revision !== awardsRevision) return;
     status(error.message, "error");
-    findItalian.disabled = false;
+    findAwardEditions.disabled = false;
     restoreAwards.disabled = false;
   }
 }
@@ -175,6 +190,7 @@ async function load(force = false) {
   const requestId = ++generation;
   clearTimeout(awardsTimer);
   awardsRevision++;
+  awardsApplied = false;
   activeTab = tab;
   loaded = false;
   loading = false;
@@ -188,9 +204,12 @@ async function load(force = false) {
   awards.hidden = !awardsPage;
   refresh.hidden = !isBookPage(tab?.url);
   refresh.disabled = false;
+  get("language-preference").hidden = !awardsPage && refresh.hidden;
+  if (awardsPage || !refresh.hidden) setLanguageOptions([], preferredLanguage, !awardsPage);
   if (awardsPage) {
-    findItalian.hidden = false;
-    findItalian.disabled = true;
+    findAwardEditions.textContent = `Find ${preferredLanguage} editions`;
+    findAwardEditions.hidden = false;
+    findAwardEditions.disabled = true;
     restoreAwards.hidden = true;
     awardsSummary.textContent = "Looking for All Nominees…";
     get("awards-shelf-note").hidden = true;
@@ -237,8 +256,6 @@ confirmation.addEventListener("close", async () => {
 
   const requestId = generation;
   const tabId = activeTab.id;
-  const currentLanguage = language.value;
-  const currentFormat = format.value;
   changing = true;
   refresh.disabled = true;
   render();
@@ -251,7 +268,7 @@ confirmation.addEventListener("close", async () => {
     status("Edition updated on Goodreads.");
     try {
       const updated = await request(tabId, { type: "lookup" });
-      if (requestId === generation) showCatalog(updated, currentLanguage, currentFormat);
+      if (requestId === generation) showCatalog(updated, language.value, format.value);
     } catch {
       // The confirmed change remains visible. The user can retry loading edition actions.
     }
@@ -268,8 +285,8 @@ confirmation.addEventListener("close", async () => {
   }
 });
 
-findItalian.addEventListener("click", () => {
-  findItalian.disabled = true;
+findAwardEditions.addEventListener("click", () => {
+  findAwardEditions.disabled = true;
   updateAwards("awards-start");
 });
 restoreAwards.addEventListener("click", () => {
@@ -277,7 +294,30 @@ restoreAwards.addEventListener("click", () => {
   updateAwards("awards-restore");
 });
 
-language.addEventListener("change", () => { resetFormat(); render(); });
+language.addEventListener("change", async () => {
+  const selected = language.value;
+  // “All languages” is a temporary book filter, not an awards preference.
+  const preferenceChanged = selected !== allLanguages && selected !== preferredLanguage;
+  if (preferenceChanged) preferredLanguage = selected;
+
+  if (!awards.hidden) {
+    findAwardEditions.textContent = `Find ${selected} editions`;
+    if (awardsApplied) {
+      restoreAwards.disabled = true;
+      updateAwards("awards-restore");
+    }
+  } else if (loaded) {
+    resetFormat();
+    render();
+  }
+
+  if (!preferenceChanged) return;
+  try {
+    await chrome.storage.local.set({ preferredLanguage: selected });
+  } catch {
+    status("Could not save your preferred edition language.", "error");
+  }
+});
 format.addEventListener("change", render);
 refresh.addEventListener("click", () => load(true));
 chrome.tabs.onActivated.addListener(() => load());
@@ -285,4 +325,16 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (tabId === activeTab?.id && (change.url || change.status === "complete")) load();
 });
 
-load();
+async function initialize() {
+  try {
+    const saved = await chrome.storage.local.get({ preferredLanguage: defaultLanguage });
+    if (typeof saved.preferredLanguage === "string" && saved.preferredLanguage.trim()) {
+      preferredLanguage = saved.preferredLanguage;
+    }
+  } catch (error) {
+    console.error("Could not read the preferred edition language.", error);
+  }
+  await load();
+}
+
+initialize();

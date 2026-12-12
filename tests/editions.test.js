@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { choices, defaultLanguage, initialFormat, languageEditions, preferredItalianEdition, publicationOrder, visibleEditions } from "../src/editions.js";
+import { choices, defaultLanguage, initialFormat, languageEditions, preferredEdition, publicationOrder, visibleEditions } from "../src/editions.js";
 
 const catalog = [
   { id: 1, language: "Italian", format: "Paperback", published: "October 15th 2024" },
@@ -10,9 +10,9 @@ const catalog = [
   { id: 5, language: "French", format: "Kindle Edition", published: "2023" }
 ];
 
-test("defaults to Italian paperbacks without discarding other formats", () => {
-  const matches = languageEditions(catalog, defaultLanguage);
-  assert.equal(defaultLanguage, "Italian");
+test("defaults to English and supports filtering editions by a selected language", () => {
+  const matches = languageEditions(catalog, "Italian");
+  assert.equal(defaultLanguage, "English");
   assert.equal(initialFormat(matches), "Paperback");
   assert.deepEqual(visibleEditions(matches, "paperback").map(edition => edition.id), [1, 3, 4]);
   assert.deepEqual(visibleEditions(matches, "").map(edition => edition.id), [2, 1, 3, 4]);
@@ -35,8 +35,9 @@ test("uses date precision and places missing dates last", () => {
 });
 
 
-test("chooses the newest Italian paperback for a nominee, or the newest Italian edition", () => {
-  assert.equal(preferredItalianEdition(catalog)?.id, 1);
-  assert.equal(preferredItalianEdition(catalog.filter(edition => edition.format !== "Paperback"))?.id, 2);
-  assert.equal(preferredItalianEdition(catalog.filter(edition => edition.language === "French")), null);
+test("chooses the newest paperback in the requested language, or the newest edition in that language", () => {
+  assert.equal(preferredEdition(catalog, "Italian")?.id, 1);
+  assert.equal(preferredEdition(catalog.filter(edition => edition.format !== "Paperback"), "Italian")?.id, 2);
+  assert.equal(preferredEdition(catalog, "French")?.id, 5);
+  assert.equal(preferredEdition(catalog, "English"), null);
 });

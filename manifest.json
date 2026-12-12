@@ -5,7 +5,8 @@
   "description": "Find, compare, and switch book editions on Goodreads.",
   "minimum_chrome_version": "116",
   "permissions": [
-    "sidePanel"
+    "sidePanel",
+    "storage"
   ],
   "host_permissions": [
     "https://www.goodreads.com/*"

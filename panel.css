@@ -177,6 +177,10 @@ dialog h2 {
   gap: 8px;
 }
 
+.language-preference {
+  margin-bottom: 12px;
+}
+
 .awards h2 {
   margin: 0;
   font: 600 26px / 1.12 Georgia, serif;

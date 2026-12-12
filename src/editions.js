@@ -1,6 +1,11 @@
 const months = "january february march april may june july august september october november december".split(" ");
 
-export const defaultLanguage = "Italian";
+export const defaultLanguage = "English";
+export const commonLanguages = [
+  "Arabic", "Chinese", "Czech", "Danish", "Dutch", "English", "Finnish", "French", "German",
+  "Greek", "Hindi", "Hungarian", "Indonesian", "Italian", "Japanese", "Korean", "Norwegian",
+  "Polish", "Portuguese", "Romanian", "Russian", "Spanish", "Swedish", "Turkish", "Ukrainian"
+];
 export const allFormats = "";
 export const allLanguages = "";
 
@@ -43,7 +48,7 @@ export function visibleEditions(editions, format) {
     .sort((left, right) => publicationOrder(right.published) - publicationOrder(left.published));
 }
 
-export function preferredItalianEdition(editions) {
-  const italian = languageEditions(editions, defaultLanguage);
-  return visibleEditions(italian, initialFormat(italian))[0] ?? null;
+export function preferredEdition(editions, language) {
+  const matches = languageEditions(editions, language);
+  return visibleEditions(matches, initialFormat(matches))[0] ?? null;
 }

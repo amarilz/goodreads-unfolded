@@ -27,19 +27,21 @@
       <p id="current-edition" class="current" hidden></p>
     </section>
     <p id="feedback" class="feedback" role="status" hidden></p>
+    <div id="language-preference" class="filters language-preference" hidden>
+      <label>Edition language <select id="language"></select></label>
+    </div>
     <section id="awards" class="awards" aria-labelledby="awards-title" hidden>
       <p class="eyebrow">Goodreads Choice Awards</p>
       <h2 id="awards-title">All Nominees</h2>
       <p id="awards-summary" class="results-count" role="status"></p>
       <p id="awards-shelf-note" class="results-count" hidden>Shelf buttons still refer to the original editions.</p>
       <div class="awards-actions">
-        <button id="find-italian" class="primary" type="button">Find Italian editions</button>
+        <button id="find-award-editions" class="primary" type="button">Find editions</button>
         <button id="restore-awards" class="secondary" type="button" hidden>Restore original list</button>
       </div>
     </section>
     <section id="catalog" aria-label="Find editions" hidden>
       <div class="filters">
-        <label>Language <select id="language"></select></label>
         <label>Format <select id="format"></select></label>
       </div>
       <p id="results-count" class="results-count" role="status"></p>

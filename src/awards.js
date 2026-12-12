@@ -1,7 +1,7 @@
 (() => {
   const { bookPattern, siteUrl, browseEditionsUrl, collectEditions, cleanText } = unfoldedCatalog;
   let scan = null;
-  const checkedEditions = new Map();
+  const nomineeCatalogs = new Map();
 
   function findNominees() {
     const heading = [...document.querySelectorAll(".pollContents h2")]
@@ -15,13 +15,18 @@
   }
 
   function getStatus() {
+    const languages = [...new Set([...nomineeCatalogs.values()].flatMap(editions =>
+      editions.map(edition => edition.language).filter(Boolean)
+    ))];
     if (!scan) {
-      return { running: false, applied: false, total: findNominees().length, checked: 0 };
+      return { running: false, applied: false, total: findNominees().length, checked: 0, languages };
     }
     return {
       running: scan.running,
       applied: true,
       total: scan.total,
+      language: scan.language,
+      languages,
       checked: scan.matched + scan.hidden + scan.unverified,
       matched: scan.matched,
       hidden: scan.hidden,
@@ -73,7 +78,7 @@
     editAttribute(scanRun, image, "title", edition.title);
   }
 
-  function showItalianEdition(scanRun, nominee, edition) {
+  function showSelectedEdition(scanRun, nominee, edition) {
     const { link } = nominee;
     editAttribute(scanRun, link, "href", edition.url);
     editAttribute(scanRun, link, "aria-label", edition.title);
@@ -81,7 +86,7 @@
     if (image && edition.coverUrl) replaceCover(scanRun, image, edition);
 
     const caption = document.createElement("span");
-    caption.className = "unfolded-italian-title";
+    caption.className = "unfolded-edition-title";
     caption.textContent = edition.title;
     link.append(caption);
     scanRun.undo.push(() => caption.remove());
@@ -105,7 +110,7 @@
   }
 
   async function searchNominees(scanRun, nominees) {
-    const { preferredItalianEdition } = await import(chrome.runtime.getURL("src/editions.js"));
+    const { preferredEdition } = await import(chrome.runtime.getURL("src/editions.js"));
     const pending = new Map();
     const { signal } = scanRun.controller;
     let next = 0;
@@ -115,17 +120,16 @@
         const nominee = nominees[next++];
         const id = nominee.url.pathname.match(bookPattern)[1];
         try {
-          let edition = checkedEditions.get(id);
-          if (!checkedEditions.has(id)) {
-            if (!pending.has(id)) {
-              pending.set(id, loadNomineeEditions(nominee.url, signal).then(preferredItalianEdition));
-            }
-            edition = await pending.get(id);
+          let editions = nomineeCatalogs.get(id);
+          if (!editions) {
+            if (!pending.has(id)) pending.set(id, loadNomineeEditions(nominee.url, signal));
+            editions = await pending.get(id);
             if (signal.aborted) return;
-            checkedEditions.set(id, edition);
+            nomineeCatalogs.set(id, editions);
           }
+          const edition = preferredEdition(editions, scanRun.language);
           if (edition) {
-            showItalianEdition(scanRun, nominee, edition);
+            showSelectedEdition(scanRun, nominee, edition);
             scanRun.matched++;
           } else {
             editAttribute(scanRun, nominee.card, "hidden", "");
@@ -141,13 +145,18 @@
     await Promise.all(Array.from({ length: Math.min(3, nominees.length) }, worker));
   }
 
-  function start() {
-    if (scan) return getStatus();
+  function start(language) {
+    if (typeof language !== "string" || !language.trim() || language.length > 80) {
+      throw new Error("Choose an edition language before searching.");
+    }
+    const selectedLanguage = language.trim();
+    if (scan?.language === selectedLanguage) return getStatus();
+    if (scan) restore();
     const nominees = findNominees();
     if (!nominees.length) throw new Error("Could not find the All Nominees grid on this page.");
 
     const scanRun = {
-      running: true, total: nominees.length, matched: 0, hidden: 0, unverified: 0,
+      running: true, language: selectedLanguage, total: nominees.length, matched: 0, hidden: 0, unverified: 0,
       undo: [], controller: new AbortController()
     };
     scan = scanRun;
@@ -178,7 +187,7 @@
     }[message?.type];
     if (typeof action !== "function" || !["awards-status", "awards-start", "awards-restore"].includes(message.type)) return;
     try {
-      respond({ ok: true, data: action() });
+      respond({ ok: true, data: action(message.language) });
     } catch (error) {
       respond({ ok: false, error: error.message });
     }
