@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Goodreads Unfolded</title>
+  <link rel="stylesheet" href="panel.css">
+  <script type="module" src="src/panel.js"></script>
+</head>
+
+<body>
+  <header class="masthead">
+    <img src="icons/48.png" width="34" height="34" alt="">
+    <h1>Goodreads <span>Unfolded</span></h1>
+    <button id="refresh" class="icon-button" type="button" aria-label="Reload editions" title="Reload editions" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <path d="M20 5v5h-5M4 19v-5h5" />
+        <path d="M5 10a7 7 0 0 1 11.6-4L20 10M4 14l3.4 4A7 7 0 0 0 19 14" />
+      </svg>
+    </button>
+  </header>
+  <main>
+    <section id="book-section" class="book" hidden>
+      <p class="eyebrow">Editions</p>
+      <h2 id="book-title"></h2>
+      <p id="current-edition" class="current" hidden></p>
+    </section>
+    <p id="feedback" class="feedback" role="status" hidden></p>
+    <section id="catalog" aria-label="Find editions" hidden>
+      <div class="filters">
+        <label>Language <select id="language"></select></label>
+        <label>Format <select id="format"></select></label>
+      </div>
+      <p id="results-count" class="results-count" role="status"></p>
+      <ul id="results" class="results"></ul>
+    </section>
+  </main>
+
+  <dialog id="confirmation" aria-labelledby="confirmation-title" aria-describedby="confirmation-description">
+    <form method="dialog">
+      <h2 id="confirmation-title">Switch edition</h2>
+      <p id="confirmation-description">Goodreads will update the edition saved to your shelves.</p>
+      <p id="confirmation-edition" class="confirmation-edition"></p>
+      <div class="dialog-actions">
+        <button class="secondary" value="cancel" autofocus>Cancel</button>
+        <button class="primary" value="confirm">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+  <template id="edition-template">
+    <li class="edition">
+      <p class="metadata"><span data-format></span><time data-date></time></p>
+      <h3><a data-title target="_blank" rel="noopener noreferrer"></a></h3>
+      <p class="details" data-details></p>
+      <div class="edition-actions">
+        <span class="current-tag" data-current hidden>Current edition</span>
+        <button class="primary" type="button" hidden>Use this edition</button>
+      </div>
+    </li>
+  </template>
+</body>
+
+</html>
