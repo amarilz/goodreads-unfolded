@@ -125,11 +125,14 @@ function render() {
     card.querySelector("[data-current]").hidden = !edition.current;
 
     const button = card.querySelector("button");
-    button.hidden = !edition.canSwitch || edition.current;
-    button.disabled = changing || partialCatalog;
+    button.hidden = edition.current;
+    button.disabled = changing;
     button.addEventListener("click", () => {
       pendingEdition = edition;
       get("confirmation-edition").textContent = [edition.title, edition.format].filter(Boolean).join(" · ");
+      get("confirmation-description").textContent = edition.canSwitch
+        ? "Goodreads will update the edition saved to your shelves."
+        : "The extension will check whether Goodreads allows this edition on your shelves.";
       confirmation.returnValue = "";
       confirmation.showModal();
     });
@@ -250,11 +253,6 @@ async function updateReviews(type = "reviews-status", scroll = false) {
   }
 }
 
-function showEditionStatus(data) {
-  status(data.editions.some(edition => edition.canSwitch || edition.current)
-    ? "" : "To switch editions, sign in to Goodreads and add the book to one of your shelves.");
-}
-
 function showEditionProgress(progress) {
   if (progress.pages === shownPages) return;
   shownPages = progress.pages;
@@ -274,7 +272,7 @@ function finishEditionSearch(data) {
   showCatalog(data, language.value, selectedFormat);
   editionProgress.textContent = "Search complete · 100%";
   editionProgress.hidden = false;
-  showEditionStatus(data);
+  status();
 }
 
 function showInterruptedSearch(message) {
@@ -320,6 +318,8 @@ function watchEditionSearch(requestId, tabId, resumed = false) {
 async function fetchEditions(force = false) {
   if (loading || changing || !isBookPage(activeTab?.url)) return;
   const requestId = generation;
+  const revision = editionRevision;
+  const isCurrent = () => requestId === generation && revision === editionRevision;
   const tabId = activeTab.id;
   loading = true;
   findBookEditions.disabled = true;
@@ -332,15 +332,15 @@ async function fetchEditions(force = false) {
   watchEditionSearch(requestId, tabId);
   try {
     const data = await request(tabId, { type: "lookup", force });
-    if (requestId !== generation) return;
+    if (!isCurrent()) return;
     finishEditionSearch(data);
     loaded = true;
   } catch (error) {
-    if (requestId === generation) {
+    if (isCurrent()) {
       showInterruptedSearch(error.message);
     }
   } finally {
-    if (requestId === generation) {
+    if (isCurrent()) {
       stopEditionSearch();
     }
   }
@@ -421,7 +421,6 @@ async function load(reset = false) {
       watchEditionSearch(requestId, tab.id, true);
     } else if (result.data) {
       showCatalog(result.data, language.value);
-      showEditionStatus(result.data);
     }
     loaded = true;
   } catch (error) {
@@ -438,6 +437,8 @@ confirmation.addEventListener("close", async () => {
 
   const requestId = generation;
   const tabId = activeTab.id;
+  const wasSearching = loading;
+  stopEditionSearch();
   changing = true;
   refresh.disabled = true;
   render();
@@ -445,6 +446,7 @@ confirmation.addEventListener("close", async () => {
   try {
     const result = await request(tabId, { type: "change-edition", editionId: edition.id });
     if (requestId !== generation) return;
+    editionProgress.hidden = true;
     editions = editions.map(item => item.id === edition.id ? result.edition : { ...item, current: false, canSwitch: false });
     render();
     status("Edition updated on Goodreads.");
@@ -455,11 +457,17 @@ confirmation.addEventListener("close", async () => {
       // The confirmed change remains visible. The user can retry loading edition actions.
     }
   } catch (error) {
-    if (requestId === generation) status(error.message, "error");
+    if (requestId === generation) {
+      status(error.message, "error");
+      if (wasSearching) {
+        loading = true;
+        watchEditionSearch(requestId, tabId, true);
+      }
+    }
   } finally {
     changing = false;
     if (requestId === generation) {
-      refresh.disabled = false;
+      refresh.disabled = loading;
       render();
     } else if (loaded) {
       render();

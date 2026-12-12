@@ -163,6 +163,19 @@ test("times out a stalled request so a later click can retry", async () => {
   assert.equal(page.loads, 2);
 });
 
+test("can switch to an edition from a partial search", async () => {
+  const page = harness();
+  const resume = page.pause();
+  const search = page.send({ type: "lookup" });
+  page.advancePage(1);
+
+  const changed = await page.send({ type: "change-edition", editionId: "14" });
+  assert.equal(changed.ok, true);
+  assert.equal(changed.data.edition.current, true);
+  assert.equal((await search).ok, false);
+  resume();
+});
+
 test("invalidates the catalog after changing the saved edition", async () => {
   const page = harness();
   const initial = await page.send({ type: "lookup" });

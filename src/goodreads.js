@@ -1,6 +1,7 @@
 (() => {
   const { bookPattern, browseEditionsUrl, cleanText, fetchEditionPage, collectEditions } = unfoldedCatalog;
   let catalog;
+  let partialCatalog;
   let lookupRequest;
   let switchRequest;
 
@@ -16,6 +17,7 @@
 
   function invalidateCatalog(bookId) {
     if (catalog?.bookId === bookId) catalog.data = null;
+    if (partialCatalog?.bookId === bookId) partialCatalog = undefined;
     if (lookupRequest?.bookId === bookId) cancelLookup();
   }
 
@@ -73,12 +75,14 @@
       onPage(entries, { pages, scanned, total, done }) {
         if (done || !isCurrent()) return;
         resetTimeout();
+        partialCatalog = { bookId, entries };
         pending.progress = { pages, scanned, total, data: buildCatalog(book, entries) };
       }
     }).then(entries => {
       if (!isCurrent()) throw new Error("The Goodreads tab changed while the request was running.");
       const data = buildCatalog(book, entries);
       catalog = { bookId, entries, data };
+      partialCatalog = undefined;
       return data;
     }).finally(() => {
       clearTimeout(timeout);
@@ -116,7 +120,8 @@
   async function changeEdition(id) {
     if (switchRequest) throw new Error("An edition change is already in progress.");
     const bookId = currentBookId();
-    const entry = catalog?.bookId === bookId && catalog.entries.get(id);
+    const partialEntry = partialCatalog?.bookId === bookId ? partialCatalog.entries.get(id) : null;
+    const entry = partialEntry || (catalog?.bookId === bookId && catalog.entries.get(id));
     if (!entry) throw new Error("Reload the editions and try again.");
 
     switchRequest = performEditionChange(id, bookId, entry.pageUrl);

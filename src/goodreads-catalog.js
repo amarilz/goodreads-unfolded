@@ -93,15 +93,21 @@ const unfoldedCatalog = (() => {
       .find(label => /^Edition language\s*:?$/i.test(cleanText(label)));
     const language = cleanText(languageLabel?.parentElement?.querySelector(".dataValue"));
     const actions = row.querySelector(".editionActions");
-    const action = actions?.querySelector('a[data-method="post"][href^="/review/switch_edition/"]');
-    const actionUrl = siteUrl(action?.getAttribute("href"), pageUrl);
-    const actionBookId = actionUrl?.searchParams.get("book_id")?.match(/^(\d+)(?:[.-]|$)/)?.[1];
-    const canSwitch = !!actionUrl && nativeSwitchPattern.test(actionUrl.pathname) && actionBookId === id;
+    let actionUrl;
+    for (const action of row.querySelectorAll('a[data-method="post" i][href*="/review/switch_edition/"]')) {
+      const target = siteUrl(action.getAttribute("href"), pageUrl);
+      const targetBookId = target?.searchParams.get("book_id")?.match(/^(\d+)(?:[.-]|$)/)?.[1];
+      if (target && nativeSwitchPattern.test(target.pathname) && targetBookId === id) {
+        actionUrl = target.href;
+        break;
+      }
+    }
+    const canSwitch = Boolean(actionUrl);
     const current = !!actions?.querySelector('a[href^="/review/edit/"], .wtrUnshelve') && !canSwitch;
 
     return {
       data: { id, title, url: link.href, coverUrl: readCover(row, pageUrl), format, language, publisher, published, pages, current, canSwitch },
-      actionUrl: canSwitch ? actionUrl.href : null
+      actionUrl: actionUrl || null
     };
   }
 
