@@ -1,0 +1,82 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Package and publish Chrome extension
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Read version and check release
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$(node scripts/release-version.js)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          releases="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name')"
+          if grep -Fxq -- "$tag" <<< "$releases"; then
+            echo "Release $tag already exists."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Test and package extension
+        if: steps.version.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          npm test
+          npm run package
+          unzip -t "dist/goodreads-unfolded-${TAG}.zip"
+
+      - name: Tag and publish GitHub Release
+        if: steps.version.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            if [[ "$(git rev-parse "$TAG^{commit}")" != "$GITHUB_SHA" ]]; then
+              echo "Tag $TAG points to another commit." >&2
+              exit 1
+            fi
+          else
+            git -c user.name="github-actions[bot]" \
+                -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+                tag -a "$TAG" "$GITHUB_SHA" -m "Release $TAG"
+            git push origin "refs/tags/$TAG"
+          fi
+
+          node scripts/release-notes.js "$TAG" > "$RUNNER_TEMP/release-notes.md"
+          gh release create "$TAG" "dist/goodreads-unfolded-${TAG}.zip" \
+            --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md" --verify-tag
