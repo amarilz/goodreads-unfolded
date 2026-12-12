@@ -18,6 +18,10 @@ const reviews = get("reviews");
 const prioritizeReviews = get("prioritize-reviews");
 const restoreReviews = get("restore-reviews");
 const reviewsSummary = get("reviews-summary");
+const recommendations = get("recommendations");
+const recommendationsSummary = get("recommendations-summary");
+const findRecommendations = get("find-recommendations");
+const restoreRecommendations = get("restore-recommendations");
 const dateFormatter = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" });
 
 let activeTab;
@@ -253,6 +257,41 @@ async function updateReviews(type = "reviews-status", scroll = false) {
   }
 }
 
+function showRecommendations(state) {
+  recommendations.hidden = !state.total;
+  findRecommendations.textContent = `Find ${preferredLanguage} editions`;
+  findRecommendations.hidden = Boolean(state.language);
+  findRecommendations.disabled = false;
+  restoreRecommendations.hidden = !state.language;
+  restoreRecommendations.disabled = false;
+  restoreRecommendations.textContent = state.running ? "Cancel search" : "Restore original recommendations";
+  const summary = state.language ? [
+    state.running ? `Checked ${state.checked} of ${state.total} books…` : `${state.matched} of ${state.total} available in ${state.language}`,
+    state.unverified ? `${state.unverified} could not be verified` : ""
+  ].filter(Boolean).join(" · ") : "";
+  recommendationsSummary.textContent = state.error || summary;
+  recommendationsSummary.hidden = !recommendationsSummary.textContent;
+}
+
+async function updateRecommendations(type = "recommendations-status") {
+  const requestId = generation;
+  try {
+    const data = await request(activeTab.id, { type, language: preferredLanguage });
+    if (requestId !== generation) return;
+    if (data.language && data.language !== preferredLanguage) {
+      await updateRecommendations("recommendations-restore");
+      return;
+    }
+    showRecommendations(data);
+  } catch (error) {
+    if (requestId !== generation || type === "recommendations-status") return;
+    recommendationsSummary.textContent = error.message;
+    recommendationsSummary.hidden = false;
+    findRecommendations.disabled = false;
+    restoreRecommendations.disabled = false;
+  }
+}
+
 function showEditionProgress(progress) {
   if (progress.pages === shownPages) return;
   shownPages = progress.pages;
@@ -380,6 +419,7 @@ async function load(reset = false) {
   findBookEditions.hidden = !bookPage;
   findBookEditions.textContent = "Find editions";
   findBookEditions.disabled = true;
+  recommendations.hidden = true;
   reviews.hidden = !bookPage;
   showReviews({ active: false });
   get("language-preference").hidden = !awardsPage && !bookPage;
@@ -410,6 +450,7 @@ async function load(reset = false) {
   loading = true;
   let resumedSearch = false;
   updateReviews();
+  updateRecommendations();
   status();
   try {
     const result = await request(tab.id, { type: "lookup-status" });
@@ -486,7 +527,21 @@ restoreAwards.addEventListener("click", () => {
 
 prioritizeReviews.addEventListener("click", () => updateReviews("reviews-prioritize", true));
 restoreReviews.addEventListener("click", () => updateReviews("reviews-restore"));
+findRecommendations.addEventListener("click", () => {
+  findRecommendations.disabled = true;
+  updateRecommendations("recommendations-start");
+});
+restoreRecommendations.addEventListener("click", () => {
+  restoreRecommendations.disabled = true;
+  updateRecommendations("recommendations-restore");
+});
 chrome.runtime.onMessage.addListener((message, sender) => {
+  if (sender.tab?.id === activeTab?.id && message?.type === "recommendations-updated") {
+    if (isBookPage(activeTab.url) && (!message.data.language || message.data.language === preferredLanguage)) {
+      showRecommendations(message.data);
+    }
+    return;
+  }
   if (message?.type !== "reviews-updated" || reviews.hidden || reviewsUpdating || sender.tab?.id !== activeTab?.id) return;
   if (!message.data.active || message.data.language === preferredLanguage) showReviews(message.data);
 });
@@ -511,6 +566,7 @@ language.addEventListener("change", async () => {
     }
     prioritizeReviews.textContent = `Show ${preferredLanguage} reviews first`;
     if (reviewsActive && preferenceChanged) updateReviews("reviews-prioritize");
+    if (!recommendations.hidden && preferenceChanged) updateRecommendations("recommendations-restore");
   }
 
   if (!preferenceChanged) return;
