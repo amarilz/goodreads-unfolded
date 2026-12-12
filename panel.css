@@ -177,6 +177,10 @@ dialog h2 {
   gap: 8px;
 }
 
+.book-search {
+  margin-bottom: 12px;
+}
+
 .language-preference {
   margin-bottom: 12px;
 }

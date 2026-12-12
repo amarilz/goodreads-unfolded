@@ -19,6 +19,25 @@
     if (lookupRequest?.bookId === bookId) cancelLookup();
   }
 
+  function readBook() {
+    return { title: cleanText(document.querySelector("main h1, h1#bookTitle")) || document.title, url: location.href };
+  }
+
+  async function lookupStatus() {
+    const bookId = currentBookId();
+    const data = catalog?.bookId === bookId ? catalog.data : null;
+    const running = lookupRequest?.bookId === bookId;
+    return {
+      book: data?.book || readBook(),
+      data,
+      progress: running ? lookupRequest.progress : null
+    };
+  }
+
+  function buildCatalog(book, entries) {
+    return { book, editions: [...entries.values()].map(entry => entry.data) };
+  }
+
   async function lookup(force = false) {
     if (switchRequest) await switchRequest.catch(() => {});
 
@@ -28,21 +47,41 @@
     if (!force && catalog?.bookId === bookId && catalog.data) return catalog.data;
 
     cancelLookup();
-    const book = { title: cleanText(document.querySelector("main h1, h1#bookTitle")) || document.title, url: location.href };
+    const book = readBook();
     const firstPage = browseEditionsUrl();
     if (!firstPage) throw new Error("Could not find the editions page for this book.");
 
-    const pending = { bookId, controller: new AbortController() };
+    const pending = {
+      bookId, controller: new AbortController(),
+      progress: { pages: 0, scanned: 0, total: 0, data: null }
+    };
     lookupRequest = pending;
     const isCurrent = () => lookupRequest === pending && currentBookId() === bookId;
+    let timeout;
+    function resetTimeout() {
+      clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        const page = pending.progress.pages + 1;
+        pending.controller.abort(new Error(`Goodreads took too long to load editions page ${page}. Try again.`));
+      }, 25_000);
+    }
+    resetTimeout();
     pending.promise = collectEditions(firstPage, {
-      signal: pending.controller.signal, isCurrent
+      signal: pending.controller.signal,
+      isCurrent,
+      pageSize: 50,
+      onPage(entries, { pages, scanned, total, done }) {
+        if (done || !isCurrent()) return;
+        resetTimeout();
+        pending.progress = { pages, scanned, total, data: buildCatalog(book, entries) };
+      }
     }).then(entries => {
       if (!isCurrent()) throw new Error("The Goodreads tab changed while the request was running.");
-      const data = { book, editions: [...entries.values()].map(entry => entry.data) };
+      const data = buildCatalog(book, entries);
       catalog = { bookId, entries, data };
       return data;
     }).finally(() => {
+      clearTimeout(timeout);
       if (lookupRequest === pending) lookupRequest = undefined;
     });
     return pending.promise;
@@ -91,6 +130,7 @@
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.id !== chrome.runtime.id || !bookPattern.test(location.pathname)) return false;
     const task = message?.type === "lookup" ? () => lookup(message.force === true)
+      : message?.type === "lookup-status" ? lookupStatus
       : message?.type === "change-edition" ? () => changeEdition(message.editionId) : null;
     if (!task) return false;
     task().then(data => respond({ ok: true, data }), error => respond({ ok: false, error: error.message }));

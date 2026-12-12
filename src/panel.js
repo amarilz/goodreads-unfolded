@@ -2,9 +2,11 @@ import { allFormats, allLanguages, choices, commonLanguages, defaultLanguage, in
 
 const get = id => document.getElementById(id);
 const refresh = get("refresh");
+const findBookEditions = get("find-book-editions");
 const language = get("language");
 const format = get("format");
 const feedback = get("feedback");
+const editionProgress = get("edition-progress");
 const catalog = get("catalog");
 const results = get("results");
 const confirmation = get("confirmation");
@@ -26,6 +28,11 @@ let loaded = false;
 let changing = false;
 let generation = 0;
 let pendingEdition;
+let editionTimer;
+let shownPages = -1;
+let editionRevision = 0;
+let partialCatalog = false;
+let selectedFormat = null;
 let awardsTimer;
 let awardsRevision = 0;
 let preferredLanguage = defaultLanguage;
@@ -94,7 +101,8 @@ function render() {
   const count = matches.length === 1 ? "1 edition" : `${matches.length} editions`;
   get("results-count").textContent = matches.length
     ? `${count} · Newest first`
-    : matchingLanguage.length ? "No editions in this format." : "No editions in this language.";
+    : partialCatalog ? "No matching editions found yet."
+      : matchingLanguage.length ? "No editions in this format." : "No editions in this language.";
   const cards = matches.map(edition => {
     const card = get("edition-template").content.firstElementChild.cloneNode(true);
     if (edition.coverUrl) {
@@ -118,7 +126,7 @@ function render() {
 
     const button = card.querySelector("button");
     button.hidden = !edition.canSwitch || edition.current;
-    button.disabled = changing;
+    button.disabled = changing || partialCatalog;
     button.addEventListener("click", () => {
       pendingEdition = edition;
       get("confirmation-edition").textContent = [edition.title, edition.format].filter(Boolean).join(" · ");
@@ -130,10 +138,17 @@ function render() {
   results.replaceChildren(...cards);
 }
 
-function showCatalog(data, previousLanguage = preferredLanguage, previousFormat = null) {
-  ({ book, editions } = data);
+function showBook(data) {
+  book = data;
   get("book-title").textContent = book.title;
   get("book-section").hidden = false;
+}
+
+function showCatalog(data, previousLanguage = preferredLanguage, previousFormat = null) {
+  showBook(data.book);
+  editions = data.editions;
+  findBookEditions.hidden = true;
+  refresh.hidden = false;
   setLanguageOptions(choices(editions, "language"), previousLanguage, true);
   resetFormat();
   if (previousFormat !== null && [...format.options].some(option => option.value === previousFormat)) {
@@ -235,13 +250,114 @@ async function updateReviews(type = "reviews-status", scroll = false) {
   }
 }
 
-async function load(force = false) {
+function showEditionStatus(data) {
+  status(data.editions.some(edition => edition.canSwitch || edition.current)
+    ? "" : "To switch editions, sign in to Goodreads and add the book to one of your shelves.");
+}
+
+function showEditionProgress(progress) {
+  if (progress.pages === shownPages) return;
+  shownPages = progress.pages;
+  editionProgress.hidden = false;
+  const percent = progress.total ? Math.min(99, Math.floor(100 * progress.scanned / progress.total)) : null;
+  editionProgress.textContent = percent === null
+    ? (progress.pages ? `Finding editions… ${progress.pages} pages loaded` : "0% · Waiting for the first page from Goodreads…")
+    : `Finding editions… ${percent}% · ${progress.scanned} of ${progress.total} editions checked`;
+  if (!progress.data) return;
+  partialCatalog = true;
+  showCatalog(progress.data, language.value, selectedFormat);
+  refresh.disabled = true;
+}
+
+function finishEditionSearch(data) {
+  partialCatalog = false;
+  showCatalog(data, language.value, selectedFormat);
+  editionProgress.textContent = "Search complete · 100%";
+  editionProgress.hidden = false;
+  showEditionStatus(data);
+}
+
+function showInterruptedSearch(message) {
+  editionProgress.textContent = editionProgress.textContent.replace(/^Finding editions… /, "Search interrupted · ")
+    .replace(/^0% · .+$/, "0% · No pages received");
+  status(message, "error");
+}
+
+function stopEditionSearch() {
+  clearTimeout(editionTimer);
+  editionRevision++;
+  loading = false;
+  findBookEditions.disabled = false;
+  findBookEditions.textContent = "Find editions";
+  refresh.disabled = false;
+}
+
+function watchEditionSearch(requestId, tabId, resumed = false) {
+  const revision = editionRevision;
+  const isCurrent = () => requestId === generation && revision === editionRevision && loading;
+  editionTimer = setTimeout(async () => {
+    try {
+      const result = await request(tabId, { type: "lookup-status" });
+      if (!isCurrent()) return;
+      if (result.progress) {
+        showEditionProgress(result.progress);
+        watchEditionSearch(requestId, tabId, resumed);
+      } else if (resumed) {
+        if (result.data) finishEditionSearch(result.data);
+        else {
+          showInterruptedSearch("The search stopped. Try finding editions again.");
+        }
+        stopEditionSearch();
+      }
+    } catch (error) {
+      if (!isCurrent() || !resumed) return;
+      showInterruptedSearch(error.message);
+      stopEditionSearch();
+    }
+  }, 450);
+}
+
+async function fetchEditions(force = false) {
+  if (loading || changing || !isBookPage(activeTab?.url)) return;
+  const requestId = generation;
+  const tabId = activeTab.id;
+  loading = true;
+  findBookEditions.disabled = true;
+  findBookEditions.textContent = "Finding editions…";
+  refresh.disabled = true;
+  selectedFormat = force ? format.value : null;
+  shownPages = -1;
+  status();
+  showEditionProgress({ pages: 0 });
+  watchEditionSearch(requestId, tabId);
+  try {
+    const data = await request(tabId, { type: "lookup", force });
+    if (requestId !== generation) return;
+    finishEditionSearch(data);
+    loaded = true;
+  } catch (error) {
+    if (requestId === generation) {
+      showInterruptedSearch(error.message);
+    }
+  } finally {
+    if (requestId === generation) {
+      stopEditionSearch();
+    }
+  }
+}
+
+async function load(reset = false) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const samePage = tab?.id === activeTab?.id && tab?.url === activeTab?.url;
-  if (samePage && !force && (loaded || loading)) return;
+  if (samePage && !reset && (loaded || loading)) return;
 
   const requestId = ++generation;
   clearTimeout(awardsTimer);
+  clearTimeout(editionTimer);
+  editionProgress.hidden = true;
+  shownPages = -1;
+  selectedFormat = null;
+  partialCatalog = false;
   awardsRevision++;
   awardsApplied = false;
   reviewsRevision++;
@@ -254,15 +370,20 @@ async function load(force = false) {
     confirmation.close();
   }
   get("book-section").hidden = true;
+  get("current-edition").hidden = true;
   catalog.hidden = true;
   const awardsPage = isAwardsPage(tab?.url);
+  const bookPage = isBookPage(tab?.url);
   awards.hidden = !awardsPage;
-  refresh.hidden = !isBookPage(tab?.url);
-  reviews.hidden = refresh.hidden;
-  showReviews({ active: false });
+  refresh.hidden = true;
   refresh.disabled = false;
-  get("language-preference").hidden = !awardsPage && refresh.hidden;
-  if (awardsPage || !refresh.hidden) setLanguageOptions([], preferredLanguage, !awardsPage);
+  findBookEditions.hidden = !bookPage;
+  findBookEditions.textContent = "Find editions";
+  findBookEditions.disabled = true;
+  reviews.hidden = !bookPage;
+  showReviews({ active: false });
+  get("language-preference").hidden = !awardsPage && !bookPage;
+  if (awardsPage || bookPage) setLanguageOptions([], preferredLanguage, bookPage);
   if (awardsPage) {
     findAwardEditions.textContent = `Find ${preferredLanguage} editions`;
     findAwardEditions.hidden = false;
@@ -277,7 +398,7 @@ async function load(force = false) {
     }
     return;
   }
-  if (refresh.hidden) {
+  if (!bookPage) {
     status("Open a Goodreads book page or a Choice Awards category.");
     return;
   }
@@ -287,23 +408,26 @@ async function load(force = false) {
   }
 
   loading = true;
+  let resumedSearch = false;
   updateReviews();
-  refresh.disabled = true;
-  status("Loading editions from Goodreads…");
+  status();
   try {
-    const data = await request(tab.id, { type: "lookup", force });
+    const result = await request(tab.id, { type: "lookup-status" });
     if (requestId !== generation) return;
-    showCatalog(data);
-    status(data.editions.some(edition => edition.canSwitch || edition.current)
-      ? "" : "To switch editions, sign in to Goodreads and add the book to one of your shelves.");
+    showBook(result.book);
+    if (result.progress) {
+      resumedSearch = true;
+      showEditionProgress(result.progress);
+      watchEditionSearch(requestId, tab.id, true);
+    } else if (result.data) {
+      showCatalog(result.data, language.value);
+      showEditionStatus(result.data);
+    }
     loaded = true;
   } catch (error) {
     if (requestId === generation) status(error.message, "error");
   } finally {
-    if (requestId === generation) {
-      loading = false;
-      refresh.disabled = false;
-    }
+    if (requestId === generation && !resumedSearch) stopEditionSearch();
   }
 }
 
@@ -372,7 +496,8 @@ language.addEventListener("change", async () => {
       updateAwards("awards-restore");
     }
   } else {
-    if (loaded) {
+    selectedFormat = null;
+    if (!catalog.hidden) {
       resetFormat();
       render();
     }
@@ -387,11 +512,15 @@ language.addEventListener("change", async () => {
     status("Could not save your preferred edition language.", "error");
   }
 });
-format.addEventListener("change", render);
-refresh.addEventListener("click", () => load(true));
+format.addEventListener("change", () => {
+  selectedFormat = format.value;
+  render();
+});
+findBookEditions.addEventListener("click", () => fetchEditions());
+refresh.addEventListener("click", () => fetchEditions(true));
 chrome.tabs.onActivated.addListener(() => load());
 chrome.tabs.onUpdated.addListener((tabId, change) => {
-  if (tabId === activeTab?.id && (change.url || change.status === "complete")) load();
+  if (tabId === activeTab?.id && (change.url || change.status)) load(change.status === "loading");
 });
 
 async function initialize() {
