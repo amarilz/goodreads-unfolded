@@ -37,11 +37,13 @@
       "js": [
         "src/goodreads-catalog.js",
         "src/goodreads.js",
-        "src/reviews.js"
+        "src/reviews.js",
+        "src/recommendations.js"
       ],
       "run_at": "document_idle",
       "css": [
-        "src/reviews.css"
+        "src/reviews.css",
+        "src/recommendations.css"
       ]
     },
     {
