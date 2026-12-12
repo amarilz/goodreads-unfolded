@@ -1,0 +1,13 @@
+.pollContents > .pollAnswer[hidden] {
+  display: none !important;
+}
+
+.pollContents .unfolded-edition-title {
+  display: block;
+  max-width: 100%;
+  margin: 4px 0;
+  color: #24543b;
+  font-size: 12px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}

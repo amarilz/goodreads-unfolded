@@ -1,0 +1,10 @@
+{
+  "name": "goodreads-unfolded",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "package": "bash scripts/package-extension.sh"
+  }
+}

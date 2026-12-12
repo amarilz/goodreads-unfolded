@@ -1,0 +1,67 @@
+{
+  "manifest_version": 3,
+  "name": "Goodreads Unfolded",
+  "version": "1.0.0",
+  "description": "Find, compare, and switch book editions on Goodreads.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "sidePanel",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.goodreads.com/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "action": {
+    "default_title": "Open Goodreads Unfolded",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.goodreads.com/book/show/*"
+      ],
+      "js": [
+        "src/goodreads-catalog.js",
+        "src/goodreads.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.goodreads.com/choiceawards/*"
+      ],
+      "css": [
+        "src/awards.css"
+      ],
+      "js": [
+        "src/goodreads-catalog.js",
+        "src/awards.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/editions.js"
+      ],
+      "matches": [
+        "https://www.goodreads.com/*"
+      ]
+    }
+  ]
+}
