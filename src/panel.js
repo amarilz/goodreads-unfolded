@@ -8,6 +8,10 @@ const feedback = get("feedback");
 const catalog = get("catalog");
 const results = get("results");
 const confirmation = get("confirmation");
+const awards = get("awards");
+const findItalian = get("find-italian");
+const restoreAwards = get("restore-awards");
+const awardsSummary = get("awards-summary");
 const dateFormatter = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" });
 
 let activeTab;
@@ -18,6 +22,8 @@ let loaded = false;
 let changing = false;
 let generation = 0;
 let pendingEdition;
+let awardsTimer;
+let awardsRevision = 0;
 
 function status(message = "", kind = "info") {
   feedback.textContent = message;
@@ -27,6 +33,10 @@ function status(message = "", kind = "info") {
 
 function isBookPage(url) {
   return /^https:\/\/www\.goodreads\.com\/book\/show\/\d+(?:[./?#-]|$)/.test(url || "");
+}
+
+function isAwardsPage(url) {
+  return /^https:\/\/www\.goodreads\.com\/choiceawards\/[^/?#]+/.test(url || "");
 }
 
 async function request(tabId, message) {
@@ -112,12 +122,52 @@ function showCatalog(data, previousLanguage = defaultLanguage, previousFormat = 
   render();
 }
 
+function showAwards(state) {
+  findItalian.hidden = state.applied;
+  findItalian.disabled = !state.total;
+  restoreAwards.hidden = !state.applied;
+  restoreAwards.disabled = false;
+  get("awards-shelf-note").hidden = !state.matched;
+  if (state.running) {
+    awardsSummary.textContent = `Checked ${state.checked} of ${state.total} nominees…`;
+  } else if (state.applied) {
+    const found = state.matched === 1 ? "1 Italian edition" : `${state.matched} Italian editions`;
+    const hidden = state.hidden === 1 ? "1 book hidden" : `${state.hidden} books hidden`;
+    awardsSummary.textContent = [found, hidden, state.unverified && `${state.unverified} could not be checked`]
+      .filter(Boolean).join(" · ");
+  } else {
+    awardsSummary.textContent = state.total
+      ? `${state.total} nominees · Covers update on the Goodreads page.`
+      : "Open a Choice Awards category with an All Nominees grid.";
+  }
+  status(state.error || "", state.error ? "error" : "info");
+}
+
+async function updateAwards(type = "awards-status") {
+  const requestId = generation;
+  const revision = ++awardsRevision;
+  clearTimeout(awardsTimer);
+  try {
+    const state = await request(activeTab.id, { type });
+    if (requestId !== generation || revision !== awardsRevision) return;
+    showAwards(state);
+    if (state.running) awardsTimer = setTimeout(() => updateAwards(), 450);
+  } catch (error) {
+    if (requestId !== generation || revision !== awardsRevision) return;
+    status(error.message, "error");
+    findItalian.disabled = false;
+    restoreAwards.disabled = false;
+  }
+}
+
 async function load(force = false) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const samePage = tab?.id === activeTab?.id && tab?.url === activeTab?.url;
   if (samePage && !force && (loaded || loading)) return;
 
   const requestId = ++generation;
+  clearTimeout(awardsTimer);
+  awardsRevision++;
   activeTab = tab;
   loaded = false;
   loading = false;
@@ -127,10 +177,25 @@ async function load(force = false) {
   }
   get("book-section").hidden = true;
   catalog.hidden = true;
+  const awardsPage = isAwardsPage(tab?.url);
+  awards.hidden = !awardsPage;
   refresh.hidden = !isBookPage(tab?.url);
   refresh.disabled = false;
+  if (awardsPage) {
+    findItalian.hidden = false;
+    findItalian.disabled = true;
+    restoreAwards.hidden = true;
+    awardsSummary.textContent = "Looking for All Nominees…";
+    get("awards-shelf-note").hidden = true;
+    status();
+    if (tab.status !== "loading") {
+      loaded = true;
+      await updateAwards();
+    }
+    return;
+  }
   if (refresh.hidden) {
-    status("Open a book page on Goodreads to find its editions.");
+    status("Open a Goodreads book page or a Choice Awards category.");
     return;
   }
   if (tab.status === "loading") {
@@ -194,6 +259,15 @@ confirmation.addEventListener("close", async () => {
       render();
     }
   }
+});
+
+findItalian.addEventListener("click", () => {
+  findItalian.disabled = true;
+  updateAwards("awards-start");
+});
+restoreAwards.addEventListener("click", () => {
+  restoreAwards.disabled = true;
+  updateAwards("awards-restore");
 });
 
 language.addEventListener("change", () => { resetFormat(); render(); });

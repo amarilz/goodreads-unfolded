@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { choices, defaultLanguage, initialFormat, languageEditions, publicationOrder, visibleEditions } from "../src/editions.js";
+import { choices, defaultLanguage, initialFormat, languageEditions, preferredItalianEdition, publicationOrder, visibleEditions } from "../src/editions.js";
 
 const catalog = [
   { id: 1, language: "Italian", format: "Paperback", published: "October 15th 2024" },
@@ -32,4 +32,11 @@ test("uses date precision and places missing dates last", () => {
   assert.equal(publicationOrder("2024-08-11"), 20240811);
   assert.equal(publicationOrder("2024"), 20240000);
   assert.equal(publicationOrder(""), 0);
+});
+
+
+test("chooses the newest Italian paperback for a nominee, or the newest Italian edition", () => {
+  assert.equal(preferredItalianEdition(catalog)?.id, 1);
+  assert.equal(preferredItalianEdition(catalog.filter(edition => edition.format !== "Paperback"))?.id, 2);
+  assert.equal(preferredItalianEdition(catalog.filter(edition => edition.language === "French")), null);
 });

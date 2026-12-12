@@ -16,10 +16,14 @@ The panel loads editions of the book in the active tab. It starts with Italian a
 
 Before changing an edition, the panel asks for confirmation. It then verifies on Goodreads that the selected edition is now in use.
 
+## Choice Awards
+
+Open a Choice Awards category and use **Find Italian editions** to filter **All Nominees**. Matching books show the Italian cover and link in the original order. Goodreads shelf buttons remain visible and refer to the original nominated editions. Books without a listed Italian edition are hidden. Books that could not be checked stay visible. Use **Restore original list** to undo the changes or stop a search in progress. Completed checks are reused until you reload or leave the page. Unverified books are checked again the next time you run the filter.
+
 ## Development
 
 - `src/background.js` opens the side panel from the toolbar icon.
-- `src/goodreads.js` reads Goodreads pages and handles edition switching in the tab.
+- `src/goodreads-catalog.js` reads edition data from Goodreads. `src/goodreads.js` handles edition switching, and `src/awards.js` filters the Choice Awards grid.
 - `src/editions.js` handles filtering and sorting.
 - `panel.html`, `panel.css`, and `src/panel.js` make up the side panel.
 

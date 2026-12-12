@@ -38,6 +38,29 @@
         "src/goodreads.js"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.goodreads.com/choiceawards/*"
+      ],
+      "css": [
+        "src/awards.css"
+      ],
+      "js": [
+        "src/goodreads-catalog.js",
+        "src/awards.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/editions.js"
+      ],
+      "matches": [
+        "https://www.goodreads.com/*"
+      ]
     }
   ]
 }

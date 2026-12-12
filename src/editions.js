@@ -42,3 +42,8 @@ export function visibleEditions(editions, format) {
     .filter(edition => !format || normalize(edition.format) === normalize(format))
     .sort((left, right) => publicationOrder(right.published) - publicationOrder(left.published));
 }
+
+export function preferredItalianEdition(editions) {
+  const italian = languageEditions(editions, defaultLanguage);
+  return visibleEditions(italian, initialFormat(italian))[0] ?? null;
+}
