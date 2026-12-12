@@ -1,5 +1,5 @@
 (() => {
-  const { bookPattern, siteUrl, browseEditionsUrl, collectEditions, cleanText } = unfoldedCatalog;
+  const { bookPattern, siteUrl, loadBookEditions, gridCoverUrl, cleanText } = unfoldedCatalog;
   let scan = null;
   const nomineeCatalogs = new Map();
 
@@ -45,14 +45,6 @@
     else element.setAttribute(name, value);
   }
 
-  function gridCoverUrl(coverUrl) {
-    const url = new URL(coverUrl);
-    if (url.hostname === "i.gr-assets.com" && url.pathname.startsWith("/images/S/compressed.photo.goodreads.com/books/")) {
-      url.pathname = url.pathname.replace(/\._S[XY]\d+_(?=\.[a-z]+$)/i, "._SY475_");
-    }
-    return url.href;
-  }
-
   function replaceCover(scanRun, image, edition) {
     const { width, height } = image.getBoundingClientRect();
     if (width > 0 && height > 0) {
@@ -92,23 +84,6 @@
     scanRun.undo.push(() => caption.remove());
   }
 
-  async function loadNomineeEditions(url, signal) {
-    const response = await fetch(url, { credentials: "same-origin", headers: { Accept: "text/html" }, signal });
-    const finalUrl = siteUrl(response.url || url.href);
-    if (!response.ok || !finalUrl || !bookPattern.test(finalUrl.pathname)) {
-      throw new Error("Could not load a nominee.");
-    }
-    const page = new DOMParser().parseFromString(await response.text(), "text/html");
-    const editionsUrl = browseEditionsUrl(page, finalUrl);
-    if (!editionsUrl) throw new Error("Could not find the nominee's editions.");
-    const entries = await collectEditions(editionsUrl, { signal });
-    const editions = [...entries.values()].map(entry => entry.data);
-    if (!editions.some(edition => edition.language)) {
-      throw new Error("Goodreads did not provide edition languages.");
-    }
-    return editions;
-  }
-
   async function searchNominees(scanRun, nominees) {
     const { preferredEdition } = await import(chrome.runtime.getURL("src/editions.js"));
     const pending = new Map();
@@ -122,7 +97,7 @@
         try {
           let editions = nomineeCatalogs.get(id);
           if (!editions) {
-            if (!pending.has(id)) pending.set(id, loadNomineeEditions(nominee.url, signal));
+            if (!pending.has(id)) pending.set(id, loadBookEditions(nominee.url, signal));
             editions = await pending.get(id);
             if (signal.aborted) return;
             nomineeCatalogs.set(id, editions);

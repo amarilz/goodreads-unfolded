@@ -184,5 +184,30 @@ const unfoldedCatalog = (() => {
     return entries;
   }
 
-  return { bookPattern, siteUrl, browseEditionsUrl, cleanText, fetchEditionPage, collectEditions };
+  function gridCoverUrl(coverUrl) {
+    const url = new URL(coverUrl);
+    if (url.hostname === "i.gr-assets.com" && url.pathname.startsWith("/images/S/compressed.photo.goodreads.com/books/")) {
+      url.pathname = url.pathname.replace(/\._S[XY]\d+_(?=\.[a-z]+$)/i, "._SY475_");
+    }
+    return url.href;
+  }
+
+  async function loadBookEditions(url, signal) {
+    const response = await fetch(url, { credentials: "same-origin", headers: { Accept: "text/html" }, signal });
+    const finalUrl = siteUrl(response.url || url.href);
+    if (!response.ok || !finalUrl || !bookPattern.test(finalUrl.pathname)) {
+      throw new Error("Could not load the book.");
+    }
+    const page = new DOMParser().parseFromString(await response.text(), "text/html");
+    const editionsUrl = browseEditionsUrl(page, finalUrl);
+    if (!editionsUrl) throw new Error("Could not find the book's editions.");
+    const entries = await collectEditions(editionsUrl, { signal });
+    const editions = [...entries.values()].map(entry => entry.data);
+    if (!editions.some(edition => edition.language)) {
+      throw new Error("Goodreads did not provide edition languages.");
+    }
+    return editions;
+  }
+
+  return { bookPattern, siteUrl, browseEditionsUrl, cleanText, loadBookEditions, gridCoverUrl, fetchEditionPage, collectEditions };
 })();
