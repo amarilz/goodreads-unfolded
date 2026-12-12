@@ -10,15 +10,12 @@ A Chrome side panel for finding, comparing, and switching book editions on Goodr
 
 Chrome loads the extension directly from this folder. Finding editions requires access to Goodreads. To switch editions, sign in and make sure Goodreads offers an edition switch for the book on your shelves.
 
-## Use
+## Features
 
-The panel loads editions of the book in the active tab. Choose an **Edition language** in the panel. English is the default, and Chrome remembers your preference on this device. The panel selects Paperback when available. If there are no paperbacks, it shows all formats for the selected language. Editions appear newest first, with undated editions at the bottom.
-
-Before changing an edition, the panel asks for confirmation. It then verifies on Goodreads that the selected edition is now in use.
-
-## Choice Awards
-
-Open a Choice Awards category and choose an edition language, and use **Find editions** to filter **All Nominees**. Matching books show the preferred-language cover and link in the original order. Goodreads shelf buttons remain visible and refer to the original nominated editions. Books without an edition listed in the selected language are hidden. Books that could not be checked stay visible. Use **Restore original list** to undo the changes or stop a search in progress. Completed checks are reused until you reload or leave the page, including when you switch languages. Unverified books are checked again the next time you run the filter.
+- **Find and compare editions.** Choose an **Edition language** and click **Find editions** to start a search. English is the default, and Chrome remembers your preference on this device. Paperback is selected when available. Otherwise, all formats in the selected language are shown. Results are ordered newest first, with undated editions at the bottom. Goodreads Unfolded reuses results when you return to the same book tab. Use **Reload editions** to fetch a fresh list.
+- **Switch editions.** The panel asks for confirmation before changing the edition saved to your Goodreads shelves. It then verifies that Goodreads shows the new edition as the one in use.
+- **Show preferred-language reviews first.** On a book page, use **Show English reviews first**, or the equivalent for your preferred language. The extension fetches matching reviews from Goodreads, including ones absent from the original list, and displays them above it. Other reviews stay visible and duplicates are hidden. Use **Load more reviews** to fetch another page or **Restore review order** to return to the original view.
+- **Filter Choice Awards nominees by language.** Open a Choice Awards category and use **Find editions** to filter **All Nominees**. Matching books show the cover and link for the selected language and keep their original order. Goodreads shelf buttons still refer to the original nominees. Books without a matching edition are hidden. Books that could not be verified stay visible and are retried on the next search. **Restore original list** cancels a search or undoes the changes. Completed checks are reused until you reload or leave the page, including when you switch languages.
 
 ## Development
 

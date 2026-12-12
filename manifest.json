@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Goodreads Unfolded",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Find, compare, and switch book editions on Goodreads.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -36,9 +36,13 @@
       ],
       "js": [
         "src/goodreads-catalog.js",
-        "src/goodreads.js"
+        "src/goodreads.js",
+        "src/reviews.js"
       ],
-      "run_at": "document_idle"
+      "run_at": "document_idle",
+      "css": [
+        "src/reviews.css"
+      ]
     },
     {
       "matches": [
@@ -57,7 +61,9 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "src/editions.js"
+        "src/editions.js",
+        "src/review-language.js",
+        "src/review-source.js"
       ],
       "matches": [
         "https://www.goodreads.com/*"

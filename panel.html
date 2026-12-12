@@ -26,10 +26,12 @@
       <h2 id="book-title"></h2>
       <p id="current-edition" class="current" hidden></p>
     </section>
+    <p id="edition-progress" class="results-count" role="status" hidden></p>
     <p id="feedback" class="feedback" role="status" hidden></p>
     <div id="language-preference" class="filters language-preference" hidden>
       <label>Edition language <select id="language"></select></label>
     </div>
+    <button id="find-book-editions" class="primary book-search" type="button" hidden>Find editions</button>
     <section id="awards" class="awards" aria-labelledby="awards-title" hidden>
       <p class="eyebrow">Goodreads Choice Awards</p>
       <h2 id="awards-title">All Nominees</h2>
@@ -39,6 +41,12 @@
         <button id="find-award-editions" class="primary" type="button">Find editions</button>
         <button id="restore-awards" class="secondary" type="button" hidden>Restore original list</button>
       </div>
+    </section>
+    <section id="reviews" class="reviews" aria-labelledby="reviews-title" hidden>
+      <h2 id="reviews-title">Community reviews</h2>
+      <p id="reviews-summary" class="results-count" role="status" hidden></p>
+      <button id="prioritize-reviews" class="secondary" type="button">Prioritize reviews</button>
+      <button id="restore-reviews" class="secondary" type="button" hidden>Restore review order</button>
     </section>
     <section id="catalog" aria-label="Find editions" hidden>
       <div class="filters">

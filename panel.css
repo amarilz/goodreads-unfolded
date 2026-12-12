@@ -177,8 +177,29 @@ dialog h2 {
   gap: 8px;
 }
 
+.book-search {
+  margin-bottom: 12px;
+}
+
 .language-preference {
   margin-bottom: 12px;
+}
+
+.reviews {
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.reviews h2 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+.reviews .results-count {
+  margin: 0 0 6px;
 }
 
 .awards h2 {

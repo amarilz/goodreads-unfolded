@@ -41,10 +41,10 @@ const unfoldedCatalog = (() => {
     return workId ? new URL(`/work/editions/${workId}`, origin) : null;
   }
 
-  function queryUrl(value) {
+  function queryUrl(value, pageSize) {
     const url = new URL(value);
     url.searchParams.set("expanded", "true");
-    url.searchParams.set("per_page", "100");
+    url.searchParams.set("per_page", pageSize);
     return url;
   }
 
@@ -93,15 +93,21 @@ const unfoldedCatalog = (() => {
       .find(label => /^Edition language\s*:?$/i.test(cleanText(label)));
     const language = cleanText(languageLabel?.parentElement?.querySelector(".dataValue"));
     const actions = row.querySelector(".editionActions");
-    const action = actions?.querySelector('a[data-method="post"][href^="/review/switch_edition/"]');
-    const actionUrl = siteUrl(action?.getAttribute("href"), pageUrl);
-    const actionBookId = actionUrl?.searchParams.get("book_id")?.match(/^(\d+)(?:[.-]|$)/)?.[1];
-    const canSwitch = !!actionUrl && nativeSwitchPattern.test(actionUrl.pathname) && actionBookId === id;
+    let actionUrl;
+    for (const action of row.querySelectorAll('a[data-method="post" i][href*="/review/switch_edition/"]')) {
+      const target = siteUrl(action.getAttribute("href"), pageUrl);
+      const targetBookId = target?.searchParams.get("book_id")?.match(/^(\d+)(?:[.-]|$)/)?.[1];
+      if (target && nativeSwitchPattern.test(target.pathname) && targetBookId === id) {
+        actionUrl = target.href;
+        break;
+      }
+    }
+    const canSwitch = Boolean(actionUrl);
     const current = !!actions?.querySelector('a[href^="/review/edit/"], .wtrUnshelve') && !canSwitch;
 
     return {
       data: { id, title, url: link.href, coverUrl: readCover(row, pageUrl), format, language, publisher, published, pages, current, canSwitch },
-      actionUrl: canSwitch ? actionUrl.href : null
+      actionUrl: actionUrl || null
     };
   }
 
@@ -121,30 +127,58 @@ const unfoldedCatalog = (() => {
       .map(row => readEdition(row, finalUrl))
       .filter(Boolean);
     const next = siteUrl(page.querySelector('a.next_page, a[rel="next"]')?.getAttribute("href"), finalUrl);
-    const nextPage = next && next.pathname === finalUrl.pathname ? queryUrl(next) : null;
+    const nextPage = next && next.pathname === finalUrl.pathname ? next : null;
+    const range = cleanText(page.querySelector(".showingPages")).match(/Showing [\d,]+[–-]([\d,]+) of ([\d,]+)/i);
     return {
       entries,
       nextPage,
+      scanned: Number(range?.[1].replaceAll(",", "")) || 0,
+      total: Number(range?.[2].replaceAll(",", "")) || 0,
       token: page.querySelector('meta[name="csrf-token"]')?.getAttribute("content")
     };
   }
 
-  async function collectEditions(firstPage, { signal, isCurrent = () => true } = {}) {
+  async function fetchFirstPage(url, signal) {
+    const controller = new AbortController();
+    const abort = () => controller.abort(signal.reason);
+    if (signal?.aborted) abort();
+    else signal?.addEventListener("abort", abort, { once: true });
+    const timer = setTimeout(() => controller.abort(), 8_000);
+    try {
+      return { page: await fetchEditionPage(url, controller.signal), url };
+    } catch (error) {
+      if (!controller.signal.aborted || signal?.aborted) throw error;
+      const smallerUrl = queryUrl(url, 25);
+      return { page: await fetchEditionPage(smallerUrl, signal), url: smallerUrl };
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+    }
+  }
+
+  async function collectEditions(firstPage, { signal, isCurrent = () => true, onPage, pageSize = 100 } = {}) {
     const entries = new Map();
     const seenPages = new Set();
-    let pageUrl = queryUrl(firstPage);
+    let pageUrl = queryUrl(firstPage, pageSize);
 
     while (pageUrl) {
       if (!isCurrent()) throw new Error("The Goodreads tab changed while the request was running.");
-      if (seenPages.has(pageUrl.href) || seenPages.size >= 50) {
+      if (seenPages.has(pageUrl.href) || seenPages.size >= 100) {
         throw new Error("Could not finish loading all editions. Try again.");
       }
+      const first = !seenPages.size && pageSize === 50
+        ? await fetchFirstPage(pageUrl, signal)
+        : null;
+      if (first) pageUrl = first.url;
+      const page = first ? first.page : await fetchEditionPage(pageUrl, signal);
       seenPages.add(pageUrl.href);
-      const page = await fetchEditionPage(pageUrl, signal);
       for (const edition of page.entries) {
         if (!entries.has(edition.data.id)) entries.set(edition.data.id, { ...edition, pageUrl });
       }
-      pageUrl = page.nextPage;
+      pageUrl = page.nextPage && queryUrl(page.nextPage, pageUrl.searchParams.get("per_page"));
+      onPage?.(entries, {
+        pages: seenPages.size, scanned: page.scanned || entries.size, total: page.total, done: !pageUrl
+      });
     }
     if (!isCurrent()) throw new Error("The Goodreads tab changed while the request was running.");
     return entries;

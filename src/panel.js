@@ -2,9 +2,11 @@ import { allFormats, allLanguages, choices, commonLanguages, defaultLanguage, in
 
 const get = id => document.getElementById(id);
 const refresh = get("refresh");
+const findBookEditions = get("find-book-editions");
 const language = get("language");
 const format = get("format");
 const feedback = get("feedback");
+const editionProgress = get("edition-progress");
 const catalog = get("catalog");
 const results = get("results");
 const confirmation = get("confirmation");
@@ -12,6 +14,10 @@ const awards = get("awards");
 const findAwardEditions = get("find-award-editions");
 const restoreAwards = get("restore-awards");
 const awardsSummary = get("awards-summary");
+const reviews = get("reviews");
+const prioritizeReviews = get("prioritize-reviews");
+const restoreReviews = get("restore-reviews");
+const reviewsSummary = get("reviews-summary");
 const dateFormatter = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" });
 
 let activeTab;
@@ -22,10 +28,18 @@ let loaded = false;
 let changing = false;
 let generation = 0;
 let pendingEdition;
+let editionTimer;
+let shownPages = -1;
+let editionRevision = 0;
+let partialCatalog = false;
+let selectedFormat = null;
 let awardsTimer;
 let awardsRevision = 0;
 let preferredLanguage = defaultLanguage;
 let awardsApplied = false;
+let reviewsActive = false;
+let reviewsUpdating = false;
+let reviewsRevision = 0;
 
 function status(message = "", kind = "info") {
   feedback.textContent = message;
@@ -87,7 +101,8 @@ function render() {
   const count = matches.length === 1 ? "1 edition" : `${matches.length} editions`;
   get("results-count").textContent = matches.length
     ? `${count} · Newest first`
-    : matchingLanguage.length ? "No editions in this format." : "No editions in this language.";
+    : partialCatalog ? "No matching editions found yet."
+      : matchingLanguage.length ? "No editions in this format." : "No editions in this language.";
   const cards = matches.map(edition => {
     const card = get("edition-template").content.firstElementChild.cloneNode(true);
     if (edition.coverUrl) {
@@ -110,11 +125,14 @@ function render() {
     card.querySelector("[data-current]").hidden = !edition.current;
 
     const button = card.querySelector("button");
-    button.hidden = !edition.canSwitch || edition.current;
+    button.hidden = edition.current;
     button.disabled = changing;
     button.addEventListener("click", () => {
       pendingEdition = edition;
       get("confirmation-edition").textContent = [edition.title, edition.format].filter(Boolean).join(" · ");
+      get("confirmation-description").textContent = edition.canSwitch
+        ? "Goodreads will update the edition saved to your shelves."
+        : "The extension will check whether Goodreads allows this edition on your shelves.";
       confirmation.returnValue = "";
       confirmation.showModal();
     });
@@ -123,10 +141,17 @@ function render() {
   results.replaceChildren(...cards);
 }
 
-function showCatalog(data, previousLanguage = preferredLanguage, previousFormat = null) {
-  ({ book, editions } = data);
+function showBook(data) {
+  book = data;
   get("book-title").textContent = book.title;
   get("book-section").hidden = false;
+}
+
+function showCatalog(data, previousLanguage = preferredLanguage, previousFormat = null) {
+  showBook(data.book);
+  editions = data.editions;
+  findBookEditions.hidden = true;
+  refresh.hidden = false;
   setLanguageOptions(choices(editions, "language"), previousLanguage, true);
   resetFormat();
   if (previousFormat !== null && [...format.options].some(option => option.value === previousFormat)) {
@@ -182,15 +207,161 @@ async function updateAwards(type = "awards-status") {
   }
 }
 
-async function load(force = false) {
+function showReviews(data) {
+  reviewsActive = data.active;
+  prioritizeReviews.textContent = `Show ${preferredLanguage} reviews first`;
+  prioritizeReviews.hidden = data.active;
+  restoreReviews.hidden = !data.active;
+  reviewsSummary.hidden = !data.active;
+  if (data.active) {
+    reviewsSummary.textContent = data.error || (data.loading
+      ? `Loading ${data.language} reviews from Goodreads…`
+      : data.matched
+        ? `${data.matched} of ${data.total ?? data.matched} ${data.language} reviews shown first`
+        : `Goodreads found no reviews in ${data.language}.`);
+  }
+}
+
+async function updateReviews(type = "reviews-status", scroll = false) {
+  const requestId = generation;
+  const revision = ++reviewsRevision;
+  reviewsUpdating = true;
+  prioritizeReviews.disabled = true;
+  restoreReviews.disabled = true;
+  if (type === "reviews-prioritize") {
+    reviewsSummary.hidden = false;
+    reviewsSummary.textContent = `Loading ${preferredLanguage} reviews from Goodreads…`;
+  }
+  try {
+    const data = await request(activeTab.id, { type, language: preferredLanguage, scroll });
+    if (requestId !== generation || revision !== reviewsRevision) return;
+    if (data.active && data.language !== preferredLanguage) {
+      await updateReviews("reviews-prioritize");
+      return;
+    }
+    showReviews(data);
+  } catch (error) {
+    if (requestId !== generation || revision !== reviewsRevision) return;
+    reviewsSummary.hidden = false;
+    reviewsSummary.textContent = error.message;
+  } finally {
+    if (requestId === generation && revision === reviewsRevision) {
+      reviewsUpdating = false;
+      prioritizeReviews.disabled = false;
+      restoreReviews.disabled = false;
+    }
+  }
+}
+
+function showEditionProgress(progress) {
+  if (progress.pages === shownPages) return;
+  shownPages = progress.pages;
+  editionProgress.hidden = false;
+  const percent = progress.total ? Math.min(99, Math.floor(100 * progress.scanned / progress.total)) : null;
+  editionProgress.textContent = percent === null
+    ? (progress.pages ? `Finding editions… ${progress.pages} pages loaded` : "0% · Waiting for the first page from Goodreads…")
+    : `Finding editions… ${percent}% · ${progress.scanned} of ${progress.total} editions checked`;
+  if (!progress.data) return;
+  partialCatalog = true;
+  showCatalog(progress.data, language.value, selectedFormat);
+  refresh.disabled = true;
+}
+
+function finishEditionSearch(data) {
+  partialCatalog = false;
+  showCatalog(data, language.value, selectedFormat);
+  editionProgress.textContent = "Search complete · 100%";
+  editionProgress.hidden = false;
+  status();
+}
+
+function showInterruptedSearch(message) {
+  editionProgress.textContent = editionProgress.textContent.replace(/^Finding editions… /, "Search interrupted · ")
+    .replace(/^0% · .+$/, "0% · No pages received");
+  status(message, "error");
+}
+
+function stopEditionSearch() {
+  clearTimeout(editionTimer);
+  editionRevision++;
+  loading = false;
+  findBookEditions.disabled = false;
+  findBookEditions.textContent = "Find editions";
+  refresh.disabled = false;
+}
+
+function watchEditionSearch(requestId, tabId, resumed = false) {
+  const revision = editionRevision;
+  const isCurrent = () => requestId === generation && revision === editionRevision && loading;
+  editionTimer = setTimeout(async () => {
+    try {
+      const result = await request(tabId, { type: "lookup-status" });
+      if (!isCurrent()) return;
+      if (result.progress) {
+        showEditionProgress(result.progress);
+        watchEditionSearch(requestId, tabId, resumed);
+      } else if (resumed) {
+        if (result.data) finishEditionSearch(result.data);
+        else {
+          showInterruptedSearch("The search stopped. Try finding editions again.");
+        }
+        stopEditionSearch();
+      }
+    } catch (error) {
+      if (!isCurrent() || !resumed) return;
+      showInterruptedSearch(error.message);
+      stopEditionSearch();
+    }
+  }, 450);
+}
+
+async function fetchEditions(force = false) {
+  if (loading || changing || !isBookPage(activeTab?.url)) return;
+  const requestId = generation;
+  const revision = editionRevision;
+  const isCurrent = () => requestId === generation && revision === editionRevision;
+  const tabId = activeTab.id;
+  loading = true;
+  findBookEditions.disabled = true;
+  findBookEditions.textContent = "Finding editions…";
+  refresh.disabled = true;
+  selectedFormat = force ? format.value : null;
+  shownPages = -1;
+  status();
+  showEditionProgress({ pages: 0 });
+  watchEditionSearch(requestId, tabId);
+  try {
+    const data = await request(tabId, { type: "lookup", force });
+    if (!isCurrent()) return;
+    finishEditionSearch(data);
+    loaded = true;
+  } catch (error) {
+    if (isCurrent()) {
+      showInterruptedSearch(error.message);
+    }
+  } finally {
+    if (isCurrent()) {
+      stopEditionSearch();
+    }
+  }
+}
+
+async function load(reset = false) {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const samePage = tab?.id === activeTab?.id && tab?.url === activeTab?.url;
-  if (samePage && !force && (loaded || loading)) return;
+  if (samePage && !reset && (loaded || loading)) return;
 
   const requestId = ++generation;
   clearTimeout(awardsTimer);
+  clearTimeout(editionTimer);
+  editionProgress.hidden = true;
+  shownPages = -1;
+  selectedFormat = null;
+  partialCatalog = false;
   awardsRevision++;
   awardsApplied = false;
+  reviewsRevision++;
+  reviewsUpdating = false;
   activeTab = tab;
   loaded = false;
   loading = false;
@@ -199,13 +370,20 @@ async function load(force = false) {
     confirmation.close();
   }
   get("book-section").hidden = true;
+  get("current-edition").hidden = true;
   catalog.hidden = true;
   const awardsPage = isAwardsPage(tab?.url);
+  const bookPage = isBookPage(tab?.url);
   awards.hidden = !awardsPage;
-  refresh.hidden = !isBookPage(tab?.url);
+  refresh.hidden = true;
   refresh.disabled = false;
-  get("language-preference").hidden = !awardsPage && refresh.hidden;
-  if (awardsPage || !refresh.hidden) setLanguageOptions([], preferredLanguage, !awardsPage);
+  findBookEditions.hidden = !bookPage;
+  findBookEditions.textContent = "Find editions";
+  findBookEditions.disabled = true;
+  reviews.hidden = !bookPage;
+  showReviews({ active: false });
+  get("language-preference").hidden = !awardsPage && !bookPage;
+  if (awardsPage || bookPage) setLanguageOptions([], preferredLanguage, bookPage);
   if (awardsPage) {
     findAwardEditions.textContent = `Find ${preferredLanguage} editions`;
     findAwardEditions.hidden = false;
@@ -220,7 +398,7 @@ async function load(force = false) {
     }
     return;
   }
-  if (refresh.hidden) {
+  if (!bookPage) {
     status("Open a Goodreads book page or a Choice Awards category.");
     return;
   }
@@ -230,22 +408,25 @@ async function load(force = false) {
   }
 
   loading = true;
-  refresh.disabled = true;
-  status("Loading editions from Goodreads…");
+  let resumedSearch = false;
+  updateReviews();
+  status();
   try {
-    const data = await request(tab.id, { type: "lookup" });
+    const result = await request(tab.id, { type: "lookup-status" });
     if (requestId !== generation) return;
-    showCatalog(data);
-    status(data.editions.some(edition => edition.canSwitch || edition.current)
-      ? "" : "To switch editions, sign in to Goodreads and add the book to one of your shelves.");
+    showBook(result.book);
+    if (result.progress) {
+      resumedSearch = true;
+      showEditionProgress(result.progress);
+      watchEditionSearch(requestId, tab.id, true);
+    } else if (result.data) {
+      showCatalog(result.data, language.value);
+    }
     loaded = true;
   } catch (error) {
     if (requestId === generation) status(error.message, "error");
   } finally {
-    if (requestId === generation) {
-      loading = false;
-      refresh.disabled = false;
-    }
+    if (requestId === generation && !resumedSearch) stopEditionSearch();
   }
 }
 
@@ -256,6 +437,8 @@ confirmation.addEventListener("close", async () => {
 
   const requestId = generation;
   const tabId = activeTab.id;
+  const wasSearching = loading;
+  stopEditionSearch();
   changing = true;
   refresh.disabled = true;
   render();
@@ -263,6 +446,7 @@ confirmation.addEventListener("close", async () => {
   try {
     const result = await request(tabId, { type: "change-edition", editionId: edition.id });
     if (requestId !== generation) return;
+    editionProgress.hidden = true;
     editions = editions.map(item => item.id === edition.id ? result.edition : { ...item, current: false, canSwitch: false });
     render();
     status("Edition updated on Goodreads.");
@@ -273,11 +457,17 @@ confirmation.addEventListener("close", async () => {
       // The confirmed change remains visible. The user can retry loading edition actions.
     }
   } catch (error) {
-    if (requestId === generation) status(error.message, "error");
+    if (requestId === generation) {
+      status(error.message, "error");
+      if (wasSearching) {
+        loading = true;
+        watchEditionSearch(requestId, tabId, true);
+      }
+    }
   } finally {
     changing = false;
     if (requestId === generation) {
-      refresh.disabled = false;
+      refresh.disabled = loading;
       render();
     } else if (loaded) {
       render();
@@ -294,6 +484,13 @@ restoreAwards.addEventListener("click", () => {
   updateAwards("awards-restore");
 });
 
+prioritizeReviews.addEventListener("click", () => updateReviews("reviews-prioritize", true));
+restoreReviews.addEventListener("click", () => updateReviews("reviews-restore"));
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (message?.type !== "reviews-updated" || reviews.hidden || reviewsUpdating || sender.tab?.id !== activeTab?.id) return;
+  if (!message.data.active || message.data.language === preferredLanguage) showReviews(message.data);
+});
+
 language.addEventListener("change", async () => {
   const selected = language.value;
   // “All languages” is a temporary book filter, not an awards preference.
@@ -306,9 +503,14 @@ language.addEventListener("change", async () => {
       restoreAwards.disabled = true;
       updateAwards("awards-restore");
     }
-  } else if (loaded) {
-    resetFormat();
-    render();
+  } else {
+    selectedFormat = null;
+    if (!catalog.hidden) {
+      resetFormat();
+      render();
+    }
+    prioritizeReviews.textContent = `Show ${preferredLanguage} reviews first`;
+    if (reviewsActive && preferenceChanged) updateReviews("reviews-prioritize");
   }
 
   if (!preferenceChanged) return;
@@ -318,11 +520,15 @@ language.addEventListener("change", async () => {
     status("Could not save your preferred edition language.", "error");
   }
 });
-format.addEventListener("change", render);
-refresh.addEventListener("click", () => load(true));
+format.addEventListener("change", () => {
+  selectedFormat = format.value;
+  render();
+});
+findBookEditions.addEventListener("click", () => fetchEditions());
+refresh.addEventListener("click", () => fetchEditions(true));
 chrome.tabs.onActivated.addListener(() => load());
 chrome.tabs.onUpdated.addListener((tabId, change) => {
-  if (tabId === activeTab?.id && (change.url || change.status === "complete")) load();
+  if (tabId === activeTab?.id && (change.url || change.status)) load(change.status === "loading");
 });
 
 async function initialize() {
