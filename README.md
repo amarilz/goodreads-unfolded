@@ -1,36 +1,39 @@
 # Goodreads Unfolded
 
-A Chrome side panel for finding, comparing, and switching book editions on Goodreads.
+A free Chrome extension that helps you find editions in your language, browse Goodreads recommendations, and compare book ratings with other readers.
 
-## Install
+## Install in Chrome
 
-1. Download and extract the `goodreads-unfolded-vX.Y.Z.zip` asset from [GitHub Releases](https://github.com/amarilz/goodreads-unfolded/releases).
-2. Open `chrome://extensions` in Chrome 116 or later, turn on **Developer mode**, and click **Load unpacked**. Select the extracted folder containing `manifest.json`.
-3. Pin **Goodreads Unfolded** from the Extensions menu. Open or reload a Goodreads book page, then click the extension icon.
+1. **Download the extension.** Open the [latest release](https://github.com/amarilz/goodreads-unfolded/releases/latest). Under **Assets**, click the ZIP named `goodreads-unfolded-v…zip`.
+2. **Unzip it.** On a Mac, double-click the ZIP. On Windows, right-click it and choose **Extract All**. Keep the extracted folder somewhere you can find it again.
+3. **Open Chrome’s extensions page.** Type `chrome://extensions` in the address bar and press Enter. Turn on **Developer mode** in the top-right corner.
+4. **Load the extension.** Click **Load unpacked** and select the extracted folder. Pick the folder that contains `manifest.json`.
+5. **Try it on Goodreads.** Open a book page, or refresh it if it was already open. Click Chrome’s puzzle-piece icon and choose **Goodreads Unfolded**. Use the pin beside its name to keep it on your toolbar.
 
-Chrome loads the extension directly from this folder. Finding editions requires access to Goodreads. To switch editions, sign in and make sure Goodreads offers an edition switch for the book on your shelves.
+## What you can do
 
-## Features
+Screenshots show the extension in Chrome with example data.
 
-- **Find and compare editions.** Choose an **Edition language** and click **Find editions** to start a search. English is the default, and Chrome remembers your preference on this device. Paperback is selected when available. Otherwise, all formats in the selected language are shown. Results are ordered newest first, with undated editions at the bottom. Goodreads Unfolded reuses results when you return to the same book tab. Use **Reload editions** to fetch a fresh list.
-- **Switch editions.** The panel asks for confirmation before changing the edition saved to your Goodreads shelves. It then verifies that Goodreads shows the new edition as the one in use.
-- **Show preferred-language reviews first.** On a book page, use **Show English reviews first**, or the equivalent for your preferred language. The extension fetches matching reviews from Goodreads, including ones absent from the original list, and displays them above it. Other reviews stay visible and duplicates are hidden. Use **Load more reviews** to fetch another page or **Restore review order** to return to the original view.
-- **Browse related books in a grid.** On a book page, the **Readers also enjoyed** section shows its recommendations in rows. Use **Find English editions**, or the equivalent for your preferred language, to show matching editions and hide the other books. **Restore original recommendations** brings the full grid back.
-- **Filter Choice Awards nominees by language.** Open a Choice Awards category and use **Find editions** to filter **All Nominees**. Matching books show the cover and link for the selected language and keep their original order. Goodreads shelf buttons still refer to the original nominees. Books without a matching edition are hidden. Books that could not be verified stay visible and are retried on the next search. **Restore original list** cancels a search or undoes the changes. Completed checks are reused until you reload or leave the page, including when you switch languages.
+### Find editions and reviews in your language
+
+On a book page, choose an **Edition language**, then click **Find editions**. Sign in to Goodreads if you want to switch a saved edition. The same panel can show reviews in your language first and filter the **Readers also enjoyed** grid.
+
+<img src="docs/screenshots/book-editions.png" alt="Goodreads Unfolded side panel with Italian editions, review controls, and a related-book filter" width="510">
+
+### Filter Choice Awards nominees
+
+Open a Choice Awards **category**, then click **Find editions** in the panel. Goodreads Unfolded shows nominees with an edition in your chosen language. Click **Restore original list** to bring back the full grid.
+
+<img src="docs/screenshots/choice-awards.png" alt="Choice Awards panel showing Italian editions found and the Restore original list button" width="510">
+
+### Compare ratings with another reader
+
+While signed in, open another reader’s Goodreads profile. The comparison appears automatically. Click **Show rated books** to see the books you both rated, with your stars side by side.
+
+<img src="docs/screenshots/profile-comparison.png" alt="Profile comparison showing six books rated by both readers, 83 percent affinity, and side-by-side ratings" width="640">
 
 ## Development
 
-- `src/background.js` opens the side panel from the toolbar icon.
-- `src/goodreads-catalog.js` reads edition data from Goodreads. `src/goodreads.js` handles edition switching, and `src/awards.js` filters the Choice Awards grid.
-- `src/editions.js` handles filtering and sorting.
-- `panel.html`, `panel.css`, and `src/panel.js` make up the side panel.
+Run `npm test` to test the extension or `npm run package` to build a ZIP in `dist/`. The release workflow publishes the ZIP when a new version reaches `main`.
 
-Run `npm test` to check the edition rules. The tests require no additional dependencies. After making changes, reload the extension in Chrome and refresh the Goodreads tab.
-
-## Release
-
-Update the matching version in `manifest.json` and `package.json`, then merge the changes into `main`. The Release workflow tests the extension, packages it, and publishes a GitHub Release with a `vX.Y.Z` tag and the ZIP attached. Existing releases are skipped. The workflow can also be started manually on `main`.
-
-Run `npm run package` to create the same ZIP locally in `dist/`. The packaging command requires Node.js and `zip`.
-
-This project is independent and is not affiliated with Goodreads.
+Goodreads Unfolded is an independent project.
