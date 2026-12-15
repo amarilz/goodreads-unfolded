@@ -1,0 +1,82 @@
+.unfolded-profile-comparison {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+  clear: both;
+  margin: 16px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 14px/1.45 system-ui, sans-serif;
+}
+
+.unfolded-profile-comparison p {
+  margin: 0;
+}
+
+.unfolded-profile-comparison summary {
+  display: inline-block;
+  margin-top: 8px;
+  cursor: pointer;
+}
+
+.unfolded-profile-comparison :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.unfolded-profile-comparison table {
+  width: 100%;
+  margin-top: 10px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.unfolded-profile-comparison th,
+.unfolded-profile-comparison td {
+  border-top: 1px solid var(--line);
+  padding: 8px 4px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.unfolded-profile-comparison th {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.unfolded-profile-comparison th:first-child {
+  width: 56%;
+}
+
+.unfolded-profile-comparison a {
+  color: var(--ink);
+  text-decoration-color: #9aa79d;
+  text-underline-offset: .16em;
+}
+
+.unfolded-profile-comparison a:hover {
+  color: var(--green);
+}
+
+.unfolded-profile-comparison .unfolded-comparison-rating {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--soft-green);
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.unfolded-profile-comparison .unfolded-comparison-context {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.unfolded-profile-comparison p + p {
+  margin-top: 6px;
+}

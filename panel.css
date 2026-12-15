@@ -1,13 +1,5 @@
 :root {
   color-scheme: light;
-  --paper: #f8f6f0;
-  --surface: #fffdfa;
-  --ink: #232e26;
-  --muted: #536057;
-  --line: #d7dcd3;
-  --green: #24543b;
-  --soft-green: #e8efe7;
-  --accent: #91452f;
   font: 14px/1.45 system-ui, sans-serif;
   color: var(--ink);
   background: var(--paper);
@@ -296,34 +288,6 @@ dialog h2 {
 .current-tag {
   display: inline-block;
   font-size: 11px;
-}
-
-.primary,
-.secondary {
-  border: 1px solid transparent;
-  border-radius: 7px;
-  padding: 6px 9px;
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.primary {
-  color: #fff;
-  background: var(--green);
-}
-
-.primary:hover {
-  background: #1b442e;
-}
-
-.secondary {
-  background: var(--surface);
-  color: var(--ink);
-  border-color: var(--line);
-}
-
-.secondary:hover {
-  background: var(--soft-green);
 }
 
 dialog {
