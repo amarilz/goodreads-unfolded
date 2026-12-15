@@ -24,17 +24,37 @@
   if (header?.parentElement === profile) header.after(section);
   else profile.prepend(section);
 
-  function showComparison({ books, rated, affinity }) {
+  const percent = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 });
+
+  function showComparison({ books, rated, affinity }, overlap) {
     const wasOpen = section.querySelector("details")?.open;
-    const ratings = rated === 1 ? "1 book rated by both" : `${rated} books rated by both`;
-    const summary = element("p");
-    if (rated) {
-      const affinityLabel = element("span", `${affinity}% affinity`);
-      affinityLabel.className = "unfolded-comparison-affinity";
-      summary.append(element("strong", ratings), affinityLabel);
+    const summary = element("div");
+
+    const reading = element("p");
+    if (overlap === undefined) {
+      reading.textContent = "Checking reading overlap…";
+    } else if (overlap === null) {
+      reading.textContent = "Reading overlap unavailable";
+    } else if (overlap.ratio === null) {
+      reading.textContent = "No books on either Read shelf";
     } else {
-      summary.append("No books rated by both");
+      const rate = overlap.ratio > 0 && overlap.ratio < 0.001 ? "<0.1%" : percent.format(overlap.ratio);
+      const context = overlap.shared === 1 ? "1 shared rating" : `${overlap.shared} shared ratings`;
+      reading.append(element("strong", `${rate} reading overlap`), " · ", context);
+      const totals = element("span", `${overlap.myTotal} read by you · ${overlap.theirTotal} read by them`);
+      totals.className = "unfolded-comparison-context";
+      reading.append(totals);
     }
+    summary.append(reading);
+
+    const ratings = element("p");
+    if (rated) {
+      const context = rated === 1 ? "1 book rated by both" : `${rated} books rated by both`;
+      ratings.append(element("strong", `${affinity}% rating agreement`), " · ", context);
+    } else {
+      ratings.textContent = "No books rated by both";
+    }
+    summary.append(ratings);
     section.replaceChildren(summary);
     if (!rated) return;
 
@@ -69,42 +89,26 @@
   }
 
   async function load() {
-    const { compareReadBooks, fetchNativeComparison, fetchReadShelf, summarizeComparison } =
+    const { fetchNativeComparison, fetchReadShelfTotal, readingOverlap, summarizeComparison } =
       await import(chrome.runtime.getURL("src/profile-books.js"));
-    const deadline = AbortSignal.timeout(120_000);
-    const native = fetchNativeComparison(userId, AbortSignal.any([deadline, AbortSignal.timeout(20_000)]))
-      .then(books => {
-        showComparison(summarizeComparison(books));
-        return books;
-      }).catch(() => null);
-    const shelves = (async () => {
-      const progress = shelf => count => {
-        status.textContent = `Loading comparison… ${shelf} Read shelf: ${count} books checked`;
-      };
-      progress("Your")(0);
-      const mine = await fetchReadShelf(null, deadline, progress("Your"));
+    const deadline = AbortSignal.timeout(40_000);
+    const totals = (async () => {
+      const mine = await fetchReadShelfTotal(null, deadline);
       if (mine.owner === userId) return null;
-      progress("Their")(0);
-      const theirs = await fetchReadShelf(userId, deadline, progress("Their"));
-      return compareReadBooks(mine.entries, theirs.entries).books;
-    })().catch(error => ({ error }));
-    const [nativeBooks, shelfBooks] = await Promise.all([native, shelves]);
-    if (shelfBooks === null) {
+      const theirs = await fetchReadShelfTotal(userId, deadline);
+      return { mine, theirs };
+    })().catch(() => undefined);
+
+    const books = await fetchNativeComparison(userId, deadline);
+    const comparison = summarizeComparison(books);
+    showComparison(comparison);
+    const shelves = await totals;
+    if (shelves === null) {
       section.remove();
       return;
     }
-    if (shelfBooks.error) {
-      if (!nativeBooks) throw shelfBooks.error;
-      section.append(element("p", "Read shelves unavailable. Showing Goodreads comparison only."));
-      return;
-    }
-
-    const books = new Map(shelfBooks.map(book => [book.id, book]));
-    for (const book of nativeBooks || []) {
-      const shelfBook = books.get(book.id);
-      books.set(book.id, { ...book, mine: book.mine ?? shelfBook?.mine ?? null, theirs: book.theirs ?? shelfBook?.theirs ?? null });
-    }
-    showComparison(summarizeComparison([...books.values()]));
+    const overlap = shelves ? readingOverlap(shelves.mine, shelves.theirs, comparison.rated) : null;
+    showComparison(comparison, overlap);
   }
 
   load().catch(error => {

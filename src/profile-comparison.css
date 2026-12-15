@@ -71,8 +71,12 @@
   font-weight: 700;
 }
 
-.unfolded-profile-comparison .unfolded-comparison-affinity {
+.unfolded-profile-comparison .unfolded-comparison-context {
   display: block;
   color: var(--muted);
   font-size: 12px;
+}
+
+.unfolded-profile-comparison p + p {
+  margin-top: 6px;
 }
