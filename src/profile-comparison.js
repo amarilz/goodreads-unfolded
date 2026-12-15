@@ -92,12 +92,16 @@
     const { fetchNativeComparison, fetchReadShelfTotal, readingOverlap, summarizeComparison } =
       await import(chrome.runtime.getURL("src/profile-books.js"));
     const deadline = AbortSignal.timeout(40_000);
-    const totals = (async () => {
-      const mine = await fetchReadShelfTotal(null, deadline);
-      if (mine.owner === userId) return null;
-      const theirs = await fetchReadShelfTotal(userId, deadline);
-      return { mine, theirs };
-    })().catch(() => undefined);
+    const totals = Promise.allSettled([
+      fetchReadShelfTotal(null, deadline),
+      fetchReadShelfTotal(userId, deadline)
+    ]).then(([mine, theirs]) => {
+      if (mine.status === "fulfilled" && mine.value.owner === userId) return null;
+      if (mine.status === "fulfilled" && theirs.status === "fulfilled") {
+        return { mine: mine.value, theirs: theirs.value };
+      }
+      return undefined;
+    });
 
     const books = await fetchNativeComparison(userId, deadline);
     const comparison = summarizeComparison(books);
